@@ -3,22 +3,23 @@ import random
 import numpy as np
 import pytest
 
-import patterns
-import rubik as r
-from cube_solver import (InvalidCubeError, Solver, UnsolvableCubeError, to_standard_orientation,
-						 validate_state)
+from rubik.core import Cube, InvalidCubeError, UnsolvableCubeError, to_standard_orientation, validate_state
+from rubik.core import cube as r
+from rubik.core.patterns import CHECKER_BOARD, SOLVED as SHARED_SOLVED
+from rubik.solvers import BeginnerSolver, get_solver
+from rubik.solvers.beginner import BeginnerRun
 from tests.conftest import MOVES, SOLVED, replay, scrambled
 from tests.states import STAGE_STATES, fault_test
 
 
 def solve_and_check(start, dest=SOLVED):
-	solution = Solver(start, dest).solve()
+	solution = BeginnerSolver().solve(start, dest)
 	assert np.array_equal(replay(to_standard_orientation(start), solution), to_standard_orientation(dest))
 	return solution
 
 
 def test_solved_cube_needs_no_moves():
-	assert Solver(SOLVED).solve() == []
+	assert BeginnerSolver().solve(SOLVED) == []
 
 
 @pytest.mark.parametrize("move", MOVES)
@@ -46,34 +47,47 @@ def test_hand_made_stage_states_solve(stage):
 
 def test_solve_to_checker_board():
 	state, _ = scrambled(7)
-	solve_and_check(state, patterns.CHECKER_BOARD)
+	solve_and_check(state, CHECKER_BOARD)
 
 
 @pytest.mark.parametrize("front, right", [(r.BLUE, r.WHITE), (r.YELLOW, r.GREEN), (r.RED, r.YELLOW)])
 def test_cube_held_in_another_orientation_solves(front, right):
 	state, _ = scrambled(3)
-	turned = r.Rubik(state)
+	turned = Cube(state)
 	turned.bring_face_to_front(front, right)
-	solve_and_check(turned.cube)
+	solve_and_check(turned.state)
 
 
 def test_solver_does_not_change_its_inputs():
 	state, _ = scrambled(11)
 	start = state.copy()
-	Solver(state).solve()
+	BeginnerSolver().solve(state)
 	assert np.array_equal(state, start)
-	assert np.array_equal(patterns.DEFAULT, SOLVED)
+	assert np.array_equal(SHARED_SOLVED, SOLVED)
 
 
 def test_solver_is_quiet_by_default(capsys):
 	state, _ = scrambled(5)
-	Solver(state).solve()
+	BeginnerSolver().solve(state)
 	assert capsys.readouterr().out == ""
 
 
+def test_observer_sees_every_stage():
+	stages = []
+	BeginnerSolver(observer=lambda stage, state: stages.append(stage)).solve(scrambled(9)[0])
+	assert stages == ["start", "narkis", "bottom_x", "down_plus", "down_rectangle", "up_x",
+					  "thick_plus", "twisted_corners", "final_run"]
+
+
+def test_solver_registry():
+	assert isinstance(get_solver("beginner"), BeginnerSolver)
+	with pytest.raises(ValueError):
+		get_solver("nope")
+
+
 def test_shuffle_is_reproducible_with_a_seeded_rng():
-	a = Solver(SOLVED).shuffle(15, random.Random(42))
-	b = Solver(SOLVED).shuffle(15, random.Random(42))
+	a = BeginnerRun(SOLVED).shuffle(15, random.Random(42))
+	b = BeginnerRun(SOLVED).shuffle(15, random.Random(42))
 	assert a == b and len(a) == 15
 
 
@@ -81,7 +95,7 @@ def test_thick_plus_stage_needs_at_most_four_passes():
 	"""Guards the thick_plus edge-pair check: with the wrong pair check it needs up to 6 passes."""
 	for seed in range(300):
 		state, _ = scrambled(seed)
-		solver = Solver(state)
+		solver = BeginnerRun(state)
 		for stage in (solver.narkis, solver.bottom_x, solver.down_plus, solver.down_rectangle, solver.up_x):
 			stage()
 		checks = []
@@ -119,7 +133,7 @@ def swapped_corners(state):
 def test_impossible_cubes_raise_quickly(make_impossible, seed):
 	state = make_impossible(SOLVED) if seed == 0 else make_impossible(scrambled(seed)[0])
 	with pytest.raises(UnsolvableCubeError):
-		Solver(state).solve()
+		BeginnerSolver().solve(state)
 
 
 @pytest.mark.parametrize("state, message", [
@@ -136,4 +150,4 @@ def test_malformed_cubes_are_rejected(state, message):
 
 def test_destination_is_validated_too():
 	with pytest.raises(InvalidCubeError, match="destination"):
-		Solver(SOLVED, np.zeros((6, 3, 3), dtype=int))
+		BeginnerSolver().solve(SOLVED, np.zeros((6, 3, 3), dtype=int))

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from cube_solver import InstructionsBuffer
+from rubik.solvers.buffer import InstructionsBuffer
 from tests.conftest import SOLVED, replay
 
 # moves in color letters, as the solver feeds them to the buffer (O = orange face, ...).

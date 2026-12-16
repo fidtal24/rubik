@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rubik"
+version = "0.2.0"
+description = "Rubik's cube model, solvers and a 3D game"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.24,<2", "pygame>=2.2", "PyOpenGL>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "hypothesis>=6"]
+
+[project.scripts]
+rubik-game = "rubik.game.app:main"
+rubik-solve = "rubik.cli.solve:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-m 'not slow'"
+timeout = 120
+markers = ["slow: long randomized runs (run with: pytest -m slow)"]
+filterwarnings = ["ignore:pkg_resources is deprecated:UserWarning"]

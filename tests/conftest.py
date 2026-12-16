@@ -7,30 +7,34 @@ import pytest
 # let pygame import without a display (CI, headless runs).
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-import patterns  # noqa: E402
-import rubik as r  # noqa: E402
+from rubik.core import QUARTER_TURNS, Cube, Move  # noqa: E402
+from rubik.core.patterns import SOLVED as _SOLVED  # noqa: E402
 
-MOVES = list(r.VALID_MOVES)
-SOLVED = np.array(patterns.DEFAULT)
+MOVES = [str(move) for move in QUARTER_TURNS]
+SOLVED = np.array(_SOLVED)
 
 
 def inverse(move: str) -> str:
-	return move[0] if move.endswith("'") else move + "'"
+	return str(Move.parse(move).inverse())
 
 
 def scrambled(seed: int, length: int = 25):
 	"""(state, moves) for a reproducible random scramble of a solved cube."""
 	rng = random.Random(seed)
 	moves = [rng.choice(MOVES) for _ in range(length)]
-	cube = r.Rubik(SOLVED)
-	cube.play(moves)
-	return cube.cube, moves
+	cube = Cube()
+	cube.apply_all(moves)
+	return np.array(cube.state), moves
 
 
 def replay(state, moves) -> np.ndarray:
-	cube = r.Rubik(state)
-	cube.play(moves)
-	return cube.cube
+	cube = Cube(state)
+	cube.apply_all(moves)
+	return np.array(cube.state)
+
+
+def is_solved(state) -> bool:
+	return Cube(state).is_solved()
 
 
 @pytest.fixture
