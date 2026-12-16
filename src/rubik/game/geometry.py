@@ -1,46 +1,47 @@
-"""3D layout of the 27 cubies and which model sticker each cubie face shows. No OpenGL here."""
+"""3D layout of the visible cubies and which model sticker each cubie face shows. No OpenGL here.
+
+Positions use rubik.core.geometry's doubled integer coordinates: for N = 3 they are -2, 0, 2.
+"""
+from functools import lru_cache
+
 import numpy as np
 
+from rubik.core import geometry as core_geometry
 from rubik.core.cube import Cube
 from rubik.core.notation import FACE_AXES, Face, Move
 
-# cubie centers, x right, y up, z towards the viewer.
-CUBIE_POSITIONS = [(x, y, z) for z in (-1, 0, 1) for y in (-1, 0, 1) for x in (-1, 0, 1)]
 
-# for a sticker on a cubie at (x, y, z), its [row, col] on the face it belongs to.
-_STICKER_ROW_COL = {
-	Face.F: lambda x, y, z: (1 - y, x + 1),
-	Face.B: lambda x, y, z: (1 - y, 1 - x),
-	Face.U: lambda x, y, z: (z + 1, x + 1),
-	Face.D: lambda x, y, z: (1 - z, x + 1),
-	Face.L: lambda x, y, z: (1 - y, z + 1),
-	Face.R: lambda x, y, z: (1 - y, 1 - z),
-}
+@lru_cache(maxsize=None)
+def cubie_positions(n: int) -> tuple:
+	"""Centers of the cubies on the outside of an n x n x n cube (the inside ones are never seen)."""
+	coords = core_geometry.coordinates(n)
+	return tuple((x, y, z) for z in coords for y in coords for x in coords
+				 if max(abs(x), abs(y), abs(z)) == n - 1)
 
 
-def is_on_face(position, face: Face) -> bool:
-	return int(np.dot(position, FACE_AXES[face])) == 1
+def is_on_face(n: int, position, face: Face) -> bool:
+	return int(np.dot(position, FACE_AXES[face])) == n - 1
 
 
-def sticker_index(position, face: Face):
-	"""(face, row, col) in the model for the sticker on this cubie's face, or None if inside."""
-	if not is_on_face(position, face):
+def sticker_index(n: int, position, face: Face):
+	"""[face, row, col] in the model for the sticker on this cubie's face, or None if inside."""
+	if not is_on_face(n, position, face):
 		return None
-	return (face, *_STICKER_ROW_COL[face](*position))
+	return core_geometry.sticker_at(n, position, FACE_AXES[face])
 
 
 def cubie_colors(cube: Cube, position) -> list:
 	"""The color of each face (F, B, U, D, L, R) of the cubie at position; None where unstickered."""
 	colors = []
 	for face in Face:
-		index = sticker_index(position, face)
+		index = sticker_index(cube.size, position, face)
 		colors.append(None if index is None else int(cube.get_val(*index)))
 	return colors
 
 
-def turns_with(move: Move, position) -> bool:
+def turns_with(move: Move, position, n: int) -> bool:
 	"""Whether the cubie at position turns during this move."""
-	return move.whole_cube or is_on_face(position, move.face)
+	return core_geometry.layer_depth(n, position, move.face) in move.layers(n)
 
 
 def turn_degrees(move: Move) -> int:

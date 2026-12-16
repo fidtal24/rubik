@@ -5,7 +5,16 @@ from rubik.core.notation import STANDARD_SCHEME, Color
 
 O, R, W, Y, B, G = (int(c) for c in Color)
 
-SOLVED = np.array([np.full((3, 3), int(color)) for color in STANDARD_SCHEME])
+
+
+def solved(n: int = 3) -> np.ndarray:
+	"""A solved n x n x n cube in the standard orientation (read-only)."""
+	state = np.array([np.full((n, n), int(color)) for color in STANDARD_SCHEME])
+	state.setflags(write=False)
+	return state
+
+
+SOLVED = solved(3)
 
 CHECKER_BOARD = np.array([[[O, R, O], [R, O, R], [O, R, O]],
 						  [[R, O, R], [O, R, O], [R, O, R]],

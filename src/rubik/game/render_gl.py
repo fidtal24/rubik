@@ -7,7 +7,7 @@ from OpenGL.GL import (GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, 
 from OpenGL.GLU import gluPerspective
 
 from rubik.core.notation import FACE_AXES, Color, Face
-from rubik.game.geometry import CUBIE_POSITIONS, cubie_colors, turn_degrees, turns_with
+from rubik.game.geometry import cubie_colors, cubie_positions, turn_degrees, turns_with
 from rubik.game.state import GameState
 
 RGB = {
@@ -38,17 +38,21 @@ EDGES = ((0, 1), (0, 3), (0, 4), (2, 1), (2, 3), (2, 7),
 		 (6, 3), (6, 4), (6, 7), (5, 1), (5, 4), (5, 7))
 
 
-def init_gl(window_size):
+CAMERA_DISTANCE_PER_LAYER = 10 / 3
+
+
+def init_gl(window_size, size: int = 3):
 	width, height = window_size
 	glClearColor(*BACKGROUND)
 	glViewport(0, 0, width, height)
 	glMatrixMode(GL_PROJECTION)
 	glLoadIdentity()
-	gluPerspective(45, width / height, 0.1, 50.0)
+	gluPerspective(45, width / height, 0.1, 200.0)
 	glMatrixMode(GL_MODELVIEW)
+	glLoadIdentity()
 
-	# isometric-like view
-	glTranslatef(0.0, 0.0, -10)
+	# isometric-like view, far enough back for the whole cube
+	glTranslatef(0.0, 0.0, -CAMERA_DISTANCE_PER_LAYER * size)
 	glRotatef(30, 1, 0, 0)
 	glRotatef(-30, 0, 1, 0)
 
@@ -61,7 +65,7 @@ def draw_cubie(position, colors, turn=None):
 	glPushMatrix()
 	if turn is not None:
 		glRotatef(turn[0], *turn[1])
-	glTranslatef(*position)
+	glTranslatef(*(c / 2 for c in position))  # doubled coordinates to cubie widths
 	glScalef(CUBIE_HALF_SIZE, CUBIE_HALF_SIZE, CUBIE_HALF_SIZE)
 
 	glBegin(GL_QUADS)
@@ -87,6 +91,7 @@ def draw(state: GameState):
 	turn = None
 	if move is not None:
 		turn = (turn_degrees(move) * state.progress, FACE_AXES[move.face])
-	for position in CUBIE_POSITIONS:
-		moving = move is not None and turns_with(move, position)
+	n = state.size
+	for position in cubie_positions(n):
+		moving = move is not None and turns_with(move, position, n)
 		draw_cubie(position, cubie_colors(state.cube, position), turn if moving else None)

@@ -4,8 +4,8 @@ from collections import deque
 from typing import Iterable, Optional, Union
 
 from rubik.core.cube import Cube
-from rubik.core.notation import QUARTER_TURNS, STANDARD_SCHEME, Move, MoveLike, parse_moves
-from rubik.core.patterns import SOLVED
+from rubik.core.notation import STANDARD_SCHEME, Move, MoveLike, layer_moves, parse_moves
+from rubik.core.patterns import solved
 from rubik.solvers import Solver, get_solver
 
 DEFAULT_SECONDS_PER_TURN = 0.3
@@ -14,8 +14,9 @@ MAX_SECONDS_PER_TURN = 2.0
 
 
 class GameState:
-	def __init__(self, start=SOLVED, solver: Solver = None, seconds_per_turn: float = DEFAULT_SECONDS_PER_TURN):
-		self.cube = Cube(start)
+	def __init__(self, start=None, solver: Solver = None, seconds_per_turn: float = DEFAULT_SECONDS_PER_TURN,
+				 size: int = 3):
+		self.cube = Cube(solved(size) if start is None else start)
 		self.solver = solver or get_solver()
 		self.seconds_per_turn = seconds_per_turn
 		self.queue = deque()  # (move, record in history)
@@ -28,9 +29,17 @@ class GameState:
 	def busy(self) -> bool:
 		return self.current is not None or len(self.queue) > 0
 
+	@property
+	def size(self) -> int:
+		return self.cube.size
+
 	def push(self, moves: Union[str, Iterable[MoveLike]], record: bool = True):
-		"""Queue moves to animate. Bad moves are rejected before anything is queued."""
-		self.queue.extend((move, record) for move in parse_moves(moves))
+		"""Queue moves to animate. Bad moves, or moves that don't fit this cube's size, are
+		rejected before anything is queued."""
+		moves = parse_moves(moves)
+		for move in moves:
+			move.layers(self.size)
+		self.queue.extend((move, record) for move in moves)
 
 	def update(self, dt: float):
 		"""Advance the animation by dt seconds; finished moves are applied to the cube."""
@@ -61,14 +70,15 @@ class GameState:
 
 	def scramble(self, length: int = 20, rng: random.Random = None):
 		rng = rng or random.Random()
-		self.push([rng.choice(QUARTER_TURNS) for _ in range(length)])
+		self.push([rng.choice(layer_moves(self.size)) for _ in range(length)])
 
 	def solution(self) -> list[Move]:
-		"""Moves that solve the cube as it is held now (after any whole-cube turns)."""
+		"""Moves that solve the cube as it is held now (after any whole-cube turns).
+		Raises UnsupportedCubeSize when the solver can't solve cubes of this size."""
 		standard = self.solver.solve(self.cube.state)
 		# solvers name faces as in the standard orientation: rename each move to the face
 		# where that center color is now.
-		return [Move(self.cube.face_of(STANDARD_SCHEME[move.face]), move.turns, move.whole_cube)
+		return [Move(self.cube.face_of(STANDARD_SCHEME[move.face]), move.turns, move.whole_cube, move.depth, move.width)
 				for move in standard]
 
 	def solve(self) -> bool:

@@ -3,14 +3,15 @@
 	rubik-solve "R U R' U'"            print the solution
 	rubik-solve "R U F" --show         also print the cube after each solver stage
 	rubik-solve --random 25 --seed 1   random scramble
+	rubik-solve "Rw 2U" --size 4       a 4x4x4 cube (printed; no solver for it yet)
 """
 import argparse
 import random
 import sys
 
 from rubik.cli.text_view import print_cube
-from rubik.core import Cube, InvalidCubeError, QUARTER_TURNS, format_moves, parse_moves
-from rubik.solvers import SOLVERS, get_solver
+from rubik.core import Cube, InvalidCubeError, format_moves, layer_moves, parse_moves
+from rubik.solvers import SOLVERS, UnsupportedCubeSize, get_solver
 
 
 def main(argv=None) -> int:
@@ -18,21 +19,24 @@ def main(argv=None) -> int:
 	parser.add_argument("scramble", nargs="?", default="", help='moves, e.g. "R U F\'"')
 	parser.add_argument("--random", type=int, metavar="N", help="use a random scramble of N moves")
 	parser.add_argument("--seed", type=int, help="seed for --random")
+	parser.add_argument("--size", type=int, default=3, help="cube size N (default 3)")
 	parser.add_argument("--solver", default="beginner", choices=sorted(SOLVERS))
 	parser.add_argument("--show", action="store_true", help="print the cube after each stage")
 	args = parser.parse_args(argv)
 
 	try:
+		if args.size < 2:
+			raise ValueError("--size must be at least 2")
 		if args.random is not None:
 			rng = random.Random(args.seed)
-			scramble = [rng.choice(QUARTER_TURNS) for _ in range(args.random)]
+			scramble = [rng.choice(layer_moves(args.size)) for _ in range(args.random)]
 		else:
 			scramble = parse_moves(args.scramble)
+		cube = Cube(size=args.size)
+		cube.apply_all(scramble)
 	except ValueError as error:
 		parser.error(str(error))
 
-	cube = Cube()
-	cube.apply_all(scramble)
 	print("scramble:", format_moves(scramble))
 
 	def show(stage, state):
@@ -42,6 +46,10 @@ def main(argv=None) -> int:
 	solver = get_solver(args.solver, **({"observer": show} if args.show else {}))
 	try:
 		solution = solver.solve(cube.state)
+	except UnsupportedCubeSize as error:
+		print_cube(cube.state)
+		print("cannot solve:", error, file=sys.stderr)
+		return 1
 	except InvalidCubeError as error:
 		print("cannot solve:", error, file=sys.stderr)
 		return 1

@@ -10,6 +10,7 @@ from rubik.core.cube import Cube
 from rubik.core.notation import COLOR_LETTERS, FACE_LETTERS, QUARTER_TURNS, Move
 from rubik.core.patterns import SOLVED
 from rubik.core.validation import UnsolvableCubeError, validate_state
+from rubik.solvers.base import UnsupportedCubeSize, cube_size
 from rubik.solvers.buffer import InstructionsBuffer
 
 # called after each stage with the stage name and the working cube's state.
@@ -30,11 +31,14 @@ MAX_MOVES_PER_SOLVE = 3000
 
 class BeginnerSolver:
 	name = "beginner"
+	sizes = (3,)
 
 	def __init__(self, observer: Observer = None):
 		self.observer = observer
 
 	def solve(self, start, dest=SOLVED) -> list[Move]:
+		if cube_size(start) not in self.sizes:
+			raise UnsupportedCubeSize(f"the {self.name} solver only solves 3x3 cubes")
 		return BeginnerRun(start, dest, self.observer).solve()
 
 

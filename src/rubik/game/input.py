@@ -5,11 +5,12 @@ import pygame
 
 from rubik.core.notation import Face, Move
 
-HELP = ("F B U D L R: turn  |  Shift: counter-clockwise  |  Ctrl: whole cube  |  "
-		"Z: undo  |  M: scramble  |  S: solve  |  +/-: speed  |  Esc: quit")
+HELP = ("F B U D L R: turn  |  Shift: counter-clockwise  |  1-9 first: inner layer  |  Alt: wide  |  "
+		"Ctrl: whole cube  |  Z: undo  |  M: scramble  |  S: solve  |  +/-: speed  |  Esc: quit")
 
 FACE_KEYS = {pygame.K_f: Face.F, pygame.K_b: Face.B, pygame.K_u: Face.U,
 			 pygame.K_d: Face.D, pygame.K_l: Face.L, pygame.K_r: Face.R}
+LAYER_KEYS = {getattr(pygame, f"K_{i}"): i for i in range(1, 10)}
 
 ACTION_KEYS = {
 	pygame.K_ESCAPE: "quit",
@@ -25,9 +26,31 @@ ACTION_KEYS = {
 }
 
 
-def action_for_key(key: int, mod: int = 0) -> Optional[Union[Move, str]]:
-	"""A Move for face keys (Shift = counter-clockwise, Ctrl = whole cube), an action name for
-	the other keys above, or None."""
-	if key in FACE_KEYS:
-		return Move(FACE_KEYS[key], 3 if mod & pygame.KMOD_SHIFT else 1, bool(mod & pygame.KMOD_CTRL))
-	return ACTION_KEYS.get(key)
+class KeyboardInput:
+	"""Turns key presses into moves and actions. A number key before a face key picks the layer:
+	"2" then "R" is 2R (the second layer); with Alt held, "3" then "R" is 3Rw (the outer 3)."""
+
+	def __init__(self):
+		self.pending_layer: Optional[int] = None
+
+	def action(self, key: int, mod: int = 0, size: int = 3) -> Optional[Union[Move, str]]:
+		"""A Move, an action name from ACTION_KEYS, or None (ignored, or waiting for a face key)."""
+		if key in LAYER_KEYS:
+			self.pending_layer = LAYER_KEYS[key]
+			return None
+		layer, self.pending_layer = self.pending_layer, None
+		if key not in FACE_KEYS:
+			return ACTION_KEYS.get(key)
+
+		turns = 3 if mod & pygame.KMOD_SHIFT else 1
+		if mod & pygame.KMOD_CTRL:
+			return Move(FACE_KEYS[key], turns, whole_cube=True)
+		if mod & pygame.KMOD_ALT:
+			move = Move(FACE_KEYS[key], turns, width=layer or 2)
+		else:
+			move = Move(FACE_KEYS[key], turns, depth=(layer or 1) - 1)
+		try:
+			move.layers(size)
+		except ValueError:
+			return None  # that layer doesn't exist on this cube
+		return move
