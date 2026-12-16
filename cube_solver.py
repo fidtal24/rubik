@@ -30,7 +30,7 @@ class InstructionsBuffer:
 		if len(self.instructions) > 0:
 			# case where the inverse of instruction is the last instruction in instructions.
 			if (self.instructions[-1][0] == relative_instruction[0]) and\
-			(len(self.instructions[-1]) != len(relative_instruction[0])):
+			(len(self.instructions[-1]) != len(relative_instruction)):
 				self.instructions.pop(-1)
 				to_append = False
 			elif len(self.instructions) > 1:
