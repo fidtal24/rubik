@@ -6,10 +6,16 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11"]
+        include:
+          # Python 3.9 (the local .venv version) is not available on newer Ubuntu runners.
+          - python-version: "3.9"
+            os: ubuntu-24.04
+          - python-version: "3.11"
+            os: ubuntu-latest
     env:
       SDL_VIDEODRIVER: dummy
     steps:
