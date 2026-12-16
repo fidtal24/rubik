@@ -1,10 +1,7 @@
-from cube_solver import Solver
 import numpy as np
-import patterns
 
-DEFAULT = patterns.DEFAULT
-
-CHECKER_BOARD = patterns.CHECKER_BOARD
+# hand-made cube states (moved from the old test.py). Each one is set up just before the solver
+# stage it is named after; fault_test is an impossible cube (one edge piece appears twice).
 
 final_run_test = np.array([[[0, 0, 0], [0, 0, 0], [3, 0, 5]], # orange
 						   [[1, 1, 1], [1, 1, 1], [5, 1, 3]], # red
@@ -69,39 +66,13 @@ fault_test = np.array([[[4, 4, 4], [0, 0, 0], [0, 0, 0]], # orange
 					   [[2, 1, 1], [2, 4, 4], [2, 4, 4]], # blue
 					   [[0, 0, 3], [5, 5, 3], [5, 5, 3]]]) # green
 
-if __name__ == "__main__":
-	# print(vars())
-	c = Solver(DEFAULT, CHECKER_BOARD)
-	# c.play(["U'", "B'"])
-	# c.print_solution()
-	# print("starting narkis")
-	# c.narkis()
-	# c.print_solution()
-	# print("starting bottom_x")
-	# c.bottom_x()
-	# c.print_solution()
-	# print("starting down_plus")
-	# c.down_plus()
-	# c.print_solution()
-	# print("starting down_rectangle")
-	# c.down_rectangle()
-	# c.print_solution()
-	# print("starting up_x")
-	# c.up_x()
-	# c.print_solution()
-	# print("starting thick_plus")
-	# c.thick_plus()
-	# c.print_solution()
-	# print("starting twisted_corners")
-	# c.twisted_corners()
-	# c.print_solution()
-	# print("starting final_run")
-	# c.final_run()
-	# c.print_solution()
-	# c.solve()
-	# c.shuffle(10)
-	c.play(['D', "U'", 'R', 'R', 'B', "R'", "F'", 'F', 'F', 'B'])
-	c.print_solution()
-	c.play(['D', 'L', 'B', 'D', 'F', 'D', "R'", 'F', 'D', "F'", 'D', 'L', "R'", 'F', 'F', 'D', 'L', 'L', 'B', 'B', 'D', "R'", 'D', "R'", 'D', 'L', 'D', "L'", "D'", 'F', 'D', "F'", 'D', 'B', 'D', "B'", "D'", 'B', 'D', "B'", "D'", 'B', 'D', "B'", "D'", 'B', 'D', "B'", "D'", 'B', 'D', "B'", "D'", 'R', 'D', "R'", "D'", 'R', 'D', "R'", "D'", 'R', 'D', "R'", "D'", 'R', 'D', "R'", 'D', 'F', 'D', "F'", "D'", 'B', 'D', "B'", "D'", "L'", "D'", 'L', 'D', "F'", "D'", 'F', 'D', 'L', 'D', "L'", 'R', 'D', "R'", "D'", "B'", "D'", 'B', 'B', 'D', "B'", "D'", "L'", "D'", 'L', 'D', 'D', 'R', 'D', "R'", "D'", "B'", "D'", 'B', "D'", "R'", "D'", 'R', 'D', 'F', 'D', "F'", 'L', 'B', 'D', "B'", "D'", 'B', 'D', "B'", "L'", 'D', 'L', 'D', 'D', "L'", 'D', 'L', 'D', "L'", 'D', 'L', 'D', 'D', "L'", 'D', 'L', "D'", "R'", 'D', "L'", "D'", 'R', 'D', 'L', "D'", "R'", 'D', "L'", "D'", 'R', 'L', "F'", "L'", 'F', 'L', "F'", "L'", 'F', 'D', 'D', 'L', "F'", "L'", 'F', 'L', "F'", "L'", 'F', 'D', 'L', "F'", "L'", 'F', 'L', "F'", "L'", 'F', 'D'])
-	# c.solve()
-	c.print_solution()
+STAGE_STATES = {
+	"narkis": narkis_test,
+	"bottom_x": bottom_x_test,
+	"down_plus": down_plus_test,
+	"down_rectangle": down_rectangle_test,
+	"up_x": up_x_test,
+	"thick_plus": thick_plus_test,
+	"twisted_corners": twisted_corners_test,
+	"final_run": final_run_test,
+}

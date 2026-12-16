@@ -14,3 +14,6 @@ CHECKER_BOARD = np.array([[[r.ORANGE, r.RED, r.ORANGE], [r.RED, r.ORANGE, r.RED]
 						  [[r.YELLOW, r.WHITE, r.YELLOW], [r.WHITE, r.YELLOW, r.WHITE], [r.YELLOW, r.WHITE, r.YELLOW]],
 						  [[r.BLUE, r.GREEN, r.BLUE], [r.GREEN, r.BLUE, r.GREEN], [r.BLUE, r.GREEN, r.BLUE]],
 						  [[r.GREEN, r.BLUE, r.GREEN], [r.BLUE, r.GREEN, r.BLUE], [r.GREEN, r.BLUE, r.GREEN]]])
+# shared module-level patterns are read-only: copy them before changing anything.
+for _pattern in (DEFAULT, CHECKER_BOARD):
+	_pattern.setflags(write=False)

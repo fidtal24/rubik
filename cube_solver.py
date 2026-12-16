@@ -1,7 +1,6 @@
 import rubik as r
 import numpy as np
 import random
-import itertools
 import patterns
 
 # cubes
@@ -12,12 +11,69 @@ EDGES_IN_FACE = 4
 CORNERS_IN_FACE = 4
 SIDE_FACES = 4
 
-DEFAULT = np.array([[[0, 0, 0], [0, 0, 0], [0, 0, 0]], # orange
-					[[1, 1, 1], [1, 1, 1], [1, 1, 1]], # red
-					[[2, 2, 2], [2, 2, 2], [2, 2, 2]], # white
-					[[3, 3, 3], [3, 3, 3], [3, 3, 3]], # yellow
-					[[4, 4, 4], [4, 4, 4], [4, 4, 4]], # blue
-					[[5, 5, 5], [5, 5, 5], [5, 5, 5]]]) # green
+# safety cap on moves played during one solve. Valid cubes need well under 1,000 raw moves;
+# an impossible cube can make a stage loop forever, so stop and report it instead.
+MAX_MOVES_PER_SOLVE = 3000
+
+# center colors of the standard orientation (orange front, white up), in face order F, B, U, D, L, R.
+# solutions are written relative to this orientation.
+STANDARD_CENTERS = [r.ORANGE, r.RED, r.WHITE, r.YELLOW, r.BLUE, r.GREEN]
+OPPOSITE_COLOR = {r.ORANGE: r.RED, r.RED: r.ORANGE, r.WHITE: r.YELLOW,
+				  r.YELLOW: r.WHITE, r.BLUE: r.GREEN, r.GREEN: r.BLUE}
+
+
+class InvalidCubeError(ValueError):
+	"""The cube state is malformed: wrong shape, colors, centers or pieces."""
+
+
+class UnsolvableCubeError(InvalidCubeError):
+	"""The cube looks well formed but cannot be solved (e.g. a flipped edge or twisted corner)."""
+
+
+def to_standard_orientation(state) -> np.ndarray:
+	"""Return a copy of state turned as a whole so that orange is in front and white is up."""
+	cube = r.Rubik(state)
+	cube.bring_face_to_front(r.ORANGE, r.WHITE, r.U)
+	return cube.cube
+
+
+def validate_state(state, name: str = "cube") -> np.ndarray:
+	"""Check that state is a well-formed cube and return it in the standard orientation.
+
+	Checks shape, colors, centers and that every edge and corner piece exists exactly once.
+	Twisted corners, flipped edges and swapped pieces pass this check; the solver catches
+	those with its move cap and by verifying its result.
+	"""
+	arr = np.asarray(state)
+	if arr.shape != (6, 3, 3):
+		raise InvalidCubeError(f"{name}: expected shape (6, 3, 3), got {arr.shape}")
+	if not np.issubdtype(arr.dtype, np.integer) or arr.min() < 0 or arr.max() > 5:
+		raise InvalidCubeError(f"{name}: colors must be integers 0..5")
+	counts = np.bincount(arr.ravel(), minlength=6)
+	if list(counts) != [9] * 6:
+		raise InvalidCubeError(f"{name}: each color must appear 9 times, got counts {list(counts)}")
+	centers = arr[:, r.MIDDLE, r.MIDDLE]
+	if sorted(centers) != list(range(6)):
+		raise InvalidCubeError(f"{name}: the 6 centers must all have different colors")
+	for face, opposite_face in ((r.F, r.B), (r.U, r.D), (r.L, r.R)):
+		if OPPOSITE_COLOR[centers[face]] != centers[opposite_face]:
+			raise InvalidCubeError(f"{name}: centers of opposite faces have the wrong colors")
+
+	standard = to_standard_orientation(arr)
+	if list(standard[:, r.MIDDLE, r.MIDDLE]) != STANDARD_CENTERS:
+		raise InvalidCubeError(f"{name}: the centers are a mirror image of a real cube")
+
+	for kind, pieces, expected in (("edge", r.EDGES, 12), ("corner", r.CORNERS, 8)):
+		seen = set()
+		for piece in pieces:
+			colors = [int(standard[tuple(sticker)]) for sticker in piece]
+			if any(OPPOSITE_COLOR[a] == b or a == b for i, a in enumerate(colors) for b in colors[i + 1:]):
+				raise InvalidCubeError(f"{name}: impossible {kind} with colors {colors}")
+			seen.add(frozenset(colors))
+		if len(seen) != expected:
+			raise InvalidCubeError(f"{name}: some {kind} pieces are duplicated or missing")
+
+	return standard
 
 class InstructionsBuffer:
 	def __init__(self):
@@ -64,9 +120,13 @@ class InstructionsBuffer:
 		return self.instructions
 
 class Solver:
-	def __init__(self, start_configuration, dest_pattern=patterns.DEFAULT):
+	def __init__(self, start_configuration, dest_pattern=patterns.DEFAULT, verbose: bool = False):
+		self.start = validate_state(start_configuration, "start")
+		self.dest = validate_state(dest_pattern, "destination")
 		self.cubes = [r.Rubik(start_configuration), r.Rubik(dest_pattern)]
 		self.instruction_buffer = InstructionsBuffer()
+		self.verbose = verbose
+		self.moves_played = 0
 
 	def play(self, instructions: list[str]):
 		relative_faces = ["F", "B", "U", "D", "L", "R"]
@@ -77,20 +137,22 @@ class Solver:
 				absolute_instruction += "'"
 			self.instruction_buffer.append(absolute_instruction)
 			self.cubes[0].rot(instruction)
+			self.moves_played += 1
+			if self.moves_played > MAX_MOVES_PER_SOLVE:
+				raise UnsolvableCubeError(
+					f"no solution found within {MAX_MOVES_PER_SOLVE} moves; the cube cannot be solved")
 
-	def get_middle_value(self, face: int) -> np.ndarray:
+	def get_middle_value(self, face: int) -> int:
 		return self.val(CURR, [face, r.MIDDLE, r.MIDDLE])
 
-	def shuffle(self, num_of_rotations):
-		moves = ["F", "B", "U", "D", "L", "R"]
-		directions = ["", "'"]
-		instructions = []
+	def shuffle(self, num_of_rotations: int, rng: random.Random = None) -> list[str]:
+		rng = rng or random.Random()
+		instructions = [rng.choice(r.VALID_MOVES) for _ in range(num_of_rotations)]
 
-		for i in range(num_of_rotations):
-			instructions.append(random.choice(moves) + random.choice(directions))
-
-		print("instruction: ", instructions)
+		if self.verbose:
+			print("instruction: ", instructions)
 		self.play(instructions)
+		return instructions
 
 	def val(self, cube: int, indices: list[int]) -> np.ndarray:
 		return self.cubes[cube].get_val(*tuple(indices))
@@ -103,36 +165,37 @@ class Solver:
 		self.cubes[1].bring_face_to_front(face, ref_face, ref_location)
 
 	def solve(self) -> list[str]:
+		"""Return moves that take the start cube to the destination pattern.
+
+		Moves are relative to the standard orientation (orange front, white up). Raises
+		UnsolvableCubeError when the cube cannot reach the destination.
+		"""
+		if np.array_equal(self.start, self.dest):
+			return []
+
 		algo_stages = [self.narkis, self.bottom_x, self.down_plus, self.down_rectangle, self.up_x,
-		 			   self.thick_plus, self.twisted_corners, self.final_run]
-		print("cube start:")
-		self.print_solution()
+					   self.thick_plus, self.twisted_corners, self.final_run]
+		if self.verbose:
+			print("cube start:")
+			self.print_solution()
 
 		for stage in algo_stages:
-			self.print_solution()
-			print(stage.__name__, ":")
 			stage()
+			if self.verbose:
+				print(stage.__name__, ":")
+				self.print_solution()
 
-		print("cube end:")
-		# self.print_solution()
-		print("Instructions to solve:")
-		self.instruction_buffer.print()
-		return self.instruction_buffer.get_instruction_list()
+		solution = list(self.instruction_buffer.get_instruction_list())
+		check = r.Rubik(self.start)
+		check.play(solution)
+		if not np.array_equal(check.cube, self.dest):
+			raise UnsolvableCubeError(
+				"the cube cannot be solved (e.g. a twisted corner, flipped edge or swapped pieces)")
 
-	def clean_orientations(self):
-		l = []
-		is_last_orientation = False
-		for instruction in self.instruction_buffer:
-			if len(instruction) > 5:
-				if instruction[:5] == "bring":
-					if len(l) == 0:
-						is_last_orientation = True
-					elif is_last_orientation:
-						l.pop(-1)
-				else:
-					is_last_orientation = False
-			l.append(instruction)
-		self.instruction_buffer = l
+		if self.verbose:
+			print("Instructions to solve:")
+			print(solution)
+		return solution
 
 	def print_solution(self):
 		self.cubes[0].print_cube()
@@ -324,7 +387,7 @@ class Solver:
 					self.play(instructions)
 					break
 				else:
-					self.play("U")
+					self.play(["U"])
 	
 	def is_edge_straight_in_place(self) -> bool:
 		return self.get_edge_vals(DEST, r.EDGES[1]) == self.get_edge_vals(CURR, r.EDGES[1])
@@ -422,23 +485,26 @@ class Solver:
 
 	def thick_plus(self):
 		are_4_plused = False
-		intructions = ["R", "U", "R'", "U", "R", "U", "U", "R'"]
+		instructions = ["R", "U", "R'", "U", "R", "U", "U", "R'"]
 
 		while not are_4_plused:
 			plused_edges = self.plused_edges()
 
 			if len(plused_edges) == 4:
 				self.bring_face_to_front(CURR, r.ORANGE, r.YELLOW, r.U)
-				self.play(intructions)
+				self.play(instructions)
 			elif len(plused_edges) == 3:
 				plused_edge = list(set(plused_edges) ^ set([r.ORANGE, r.BLUE, r.RED, r.GREEN]))[0]
 				self.bring_face_to_front(CURR, plused_edge, r.YELLOW, r.U)
-				self.play(intructions)
+				self.play(instructions)
 			elif len(plused_edges) == 2:
 				self.bring_face_to_front(CURR, plused_edges[0], r.YELLOW, r.U)
-				if plused_edges in [[r.U, r.D], [r.D, r.U], [r.L, r.R], [r.R, r.L]]:
-					self.play(intructions)
-				self.play(["U"] + intructions)
+				# plused_edges holds colors. The extra algorithm helps only for the blue/green pair:
+				# measured over 1,000 scrambles, also using it for orange/red needs up to 6 passes
+				# instead of 4. (The old code compared with [r.L, r.R], which equal BLUE and GREEN.)
+				if set(plused_edges) == {r.BLUE, r.GREEN}:
+					self.play(instructions)
+				self.play(["U"] + instructions)
 			else:
 				are_4_plused = True
 

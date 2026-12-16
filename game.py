@@ -1,33 +1,40 @@
-import pygame
-from pygame.locals import *
-from OpenGL.GL import *
-from OpenGL.GLU import *
-import numpy as np
-from pygame.math import Vector3
 import random
-import rubik
+import sys
+from collections import deque
+
+import numpy as np
+import pygame
+from OpenGL.GL import (GL_COLOR_BUFFER_BIT, GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LINES,
+					   GL_MODELVIEW, GL_PROJECTION, GL_QUADS, glBegin, glClear, glClearColor,
+					   glColor3f, glColor3fv, glEnable, glEnd, glLineWidth, glLoadIdentity,
+					   glMatrixMode, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef,
+					   glVertex3f, glVertex3fv, glViewport)
+from OpenGL.GLU import gluPerspective
+
 import cube_solver as solver
 import patterns
+import rubik
 
-# rotatioin matrix LUT
-trig_rot_mat_lut = []
-for deg in range(360):
-	theta = np.radians(deg)
-	c, s = np.cos(theta), np.sin(theta)
-	trig_rot_mat_lut.append([[[c, 1 - c], [1 - c, -s], [1 - c, s]],
-						[[1 - c, s], [c, 1 - c], [1 - c, -s]],
-						[[1 - c, -s], [1 - c, s], [c, 1 - c]]])
+WINDOW_SIZE = (800, 600)
+FPS = 60
+DEFAULT_SECONDS_PER_TURN = 0.3
+SCRAMBLE_LENGTH = 20
 
 # cube geometry and appearance
 # colors
-ORANGE = (1, 0.5, 0)
-RED = (1, 0, 0)
-YELLOW = (1, 1, 0)
-WHITE = (1, 1, 1)
-BLUE = (0, 0, 1)
-GREEN = (0, 1, 0)
-BLACK = (0, 0, 0)
-colors = [ORANGE, RED, WHITE, YELLOW, BLUE, GREEN, BLACK]
+ORANGE_RGB = (1, 0.5, 0)
+RED_RGB = (1, 0, 0)
+YELLOW_RGB = (1, 1, 0)
+WHITE_RGB = (1, 1, 1)
+BLUE_RGB = (0, 0, 1)
+GREEN_RGB = (0, 1, 0)
+BLACK_RGB = (0, 0, 0)
+colors = [ORANGE_RGB, RED_RGB, WHITE_RGB, YELLOW_RGB, BLUE_RGB, GREEN_RGB, BLACK_RGB]
+BLACK = 6  # index of BLACK_RGB: the inner, unstickered faces of a cubie
+
+FACE_LETTERS = "FBUDLR"
+# outward normal of each face in 3D, in face order F, B, U, D, L, R.
+FACE_AXES = [(0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0), (-1, 0, 0), (1, 0, 0)]
 
 vertices = (
 	(1, -1, -1),
@@ -57,17 +64,22 @@ edges = (
 
 size = (0.5, 0.5, 0.5)
 
+HELP = ("F B U D L R: turn  |  Shift: counter-clockwise  |  Ctrl: whole cube  |  "
+		"M: scramble  |  S: solve  |  +/-: speed  |  Esc: quit")
+
+
 def game_init():
 	pygame.init()
 
 	# Set up the display
-	screen = pygame.display.set_mode((800, 600), DOUBLEBUF | OPENGL)
+	pygame.display.set_mode(WINDOW_SIZE, pygame.DOUBLEBUF | pygame.OPENGL)
+	pygame.display.set_caption(HELP)
 	glClearColor(0.5, 0.5, 0.5, 1.0)
 	# Set up the 3D rendering engine (PyOpenGL)
-	glViewport(0, 0, 800, 600)
+	glViewport(0, 0, *WINDOW_SIZE)
 	glMatrixMode(GL_PROJECTION)
 	glLoadIdentity()
-	gluPerspective(45, 800/600, 0.1, 50.0)
+	gluPerspective(45, WINDOW_SIZE[0] / WINDOW_SIZE[1], 0.1, 50.0)
 	glMatrixMode(GL_MODELVIEW)
 
 	# isometric view
@@ -75,148 +87,173 @@ def game_init():
 	glRotatef(30, 1, 0, 0)
 	glRotatef(-30, 0, 1, 0)
 
-	# Enable depth testing
 	glEnable(GL_DEPTH_TEST)
+	glLineWidth(2)
+
+
+def parse_move(move: str) -> tuple[int, bool, bool]:
+	"""Parse "F", "F'", "F_" or "F'_" into (face, is_prime, is_whole_cube)."""
+	is_whole_cube = move.endswith("_")
+	base = move[:-1] if is_whole_cube else move
+	if base not in rubik.VALID_MOVES:
+		raise ValueError(f"invalid move {move!r}")
+	return FACE_LETTERS.index(base[0]), base.endswith("'"), is_whole_cube
+
+
+def turn_angle(is_prime: bool) -> int:
+	"""Degrees about the face's outward normal: clockwise (seen from the face) is negative."""
+	return 90 if is_prime else -90
+
+
+def rotation_matrix(axis, degrees: float) -> np.ndarray:
+	"""Right-handed rotation about a unit axis (Rodrigues' formula)."""
+	x, y, z = axis
+	theta = np.radians(degrees)
+	c, s = np.cos(theta), np.sin(theta)
+	k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+	u = np.array([[x], [y], [z]])
+	return c * np.eye(3) + (1 - c) * (u @ u.T) + s * k
 
 
 class Rubik3D:
+	"""The cube model plus the 27 cubies that draw it."""
+
 	def __init__(self, start=patterns.DEFAULT):
 		self.rubik = rubik.Rubik(start)
-		self.cubes = [
-			# front sheet
-			Cube([-1, -1, -1], size),
-			Cube([0, -1, -1], size),
-			Cube([1, -1, -1], size),
-			Cube([-1, 0, -1], size),
-			Cube([0, 0, -1], size),
-			Cube([1, 0, -1], size),
-			Cube([-1, 1, -1], size),
-			Cube([0, 1, -1], size),
-			Cube([1, 1, -1], size),
-			# middle sheet
-			Cube([-1, -1, 0], size),
-			Cube([0, -1, 0], size),
-			Cube([1, -1, 0], size),
-			Cube([-1, 0, 0], size),
-			Cube([0, 0, 0], size),
-			Cube([1, 0, 0], size),
-			Cube([-1, 1, 0], size),
-			Cube([0, 1, 0], size),
-			Cube([1, 1, 0], size),
-			# back sheet
-			Cube([-1, -1, 1], size),
-			Cube([0, -1, 1], size),
-			Cube([1, -1, 1], size),
-			Cube([-1, 0, 1], size),
-			Cube([0, 0, 1], size),
-			Cube([1, 0, 1], size),
-			Cube([-1, 1, 1], size),
-			Cube([0, 1, 1], size),
-			Cube([1, 1, 1], size),
-		]
+		# order: z = -1 sheet, then z = 0, then z = 1; inside each sheet y from -1 to 1, then x.
+		self.cubes = [Cube([x, y, z], size) for z in (-1, 0, 1) for y in (-1, 0, 1) for x in (-1, 0, 1)]
+		self.update_colors()
 
 	def get_val(self, face, row, col):
 		return self.rubik.get_val(face, row, col)
 
 	def update_colors(self):
-		# front sheet
-		self.cubes[0].colors = [6, self.get_val(rubik.B, 2, 2), 6, self.get_val(rubik.D, 2, 0), self.get_val(rubik.L, 2, 0), 6]
-		self.cubes[1].colors = [6, self.get_val(rubik.B, 2, 1), 6, self.get_val(rubik.D, 2, 1), 6, 6]
-		self.cubes[2].colors = [6, self.get_val(rubik.B, 2, 0), 6, self.get_val(rubik.D, 2, 2), 6, self.get_val(rubik.R, 2, 2)]
-		self.cubes[3].colors = [6, self.get_val(rubik.B, 1, 2), 6, 6, self.get_val(rubik.L, 1, 0), 6]
-		self.cubes[4].colors = [6, self.get_val(rubik.B, 1, 1), 6, 6, 6, 6]
-		self.cubes[5].colors = [6, self.get_val(rubik.B, 1, 0), 6, 6, 6, self.get_val(rubik.R, 1, 2)]
-		self.cubes[6].colors = [6, self.get_val(rubik.B, 0, 2), self.get_val(rubik.U, 0, 0), 6, self.get_val(rubik.L, 0, 0), 6]
-		self.cubes[7].colors = [6, self.get_val(rubik.B, 0, 1), self.get_val(rubik.U, 0, 1), 6, 6, 6]
-		self.cubes[8].colors = [6, self.get_val(rubik.B, 0, 0), self.get_val(rubik.U, 0, 2), 6, 6, self.get_val(rubik.R, 0, 2)]
-		# middle sheet
-		self.cubes[9].colors =  [6, 6, 6, self.get_val(rubik.D, 1, 0), self.get_val(rubik.L, 2, 1), 6]
-		self.cubes[10].colors = [6, 6, 6, self.get_val(rubik.D, 1, 1), 6, 6]
-		self.cubes[11].colors = [6, 6, 6, self.get_val(rubik.D, 1, 2), 6, self.get_val(rubik.R, 2, 1)]
-		self.cubes[12].colors = [6, 6, 6, 6, self.get_val(rubik.L, 1, 1), 6]
-		self.cubes[13].colors = [6, 6, 6, 6, 6, 6]
-		self.cubes[14].colors = [6, 6, 6, 6, 6, self.get_val(rubik.R, 1, 1)]
-		self.cubes[15].colors = [6, 6, self.get_val(rubik.U, 1, 0), 6, self.get_val(rubik.L, 0, 1), 6]
-		self.cubes[16].colors = [6, 6, self.get_val(rubik.U, 1, 1), 6, 6, 6]
-		self.cubes[17].colors = [6, 6, self.get_val(rubik.U, 1, 2), 6, 6, self.get_val(rubik.R, 0, 1)]
-		# back sheet
-		self.cubes[18].colors = [self.get_val(rubik.F, 2, 0), 6, 6, self.get_val(rubik.D, 0, 0), self.get_val(rubik.L, 2, 2), 6]
-		self.cubes[19].colors = [self.get_val(rubik.F, 2, 1), 6, 6, self.get_val(rubik.D, 0, 1), 6, 6]
-		self.cubes[20].colors = [self.get_val(rubik.F, 2, 2), 6, 6, self.get_val(rubik.D, 0, 2), 6, self.get_val(rubik.R, 2, 0)]
-		self.cubes[21].colors = [self.get_val(rubik.F, 1, 0), 6, 6, 6, self.get_val(rubik.L, 1, 2), 6]
-		self.cubes[22].colors = [self.get_val(rubik.F, 1, 1), 6, 6, 6, 6, 6]
-		self.cubes[23].colors = [self.get_val(rubik.F, 1, 2), 6, 6, 6, 6, self.get_val(rubik.R, 1, 0)]
-		self.cubes[24].colors = [self.get_val(rubik.F, 0, 0), 6, self.get_val(rubik.U, 2, 0), 6, self.get_val(rubik.L, 0, 2), 6]
-		self.cubes[25].colors = [self.get_val(rubik.F, 0, 1), 6, self.get_val(rubik.U, 2, 1), 6, 6, 6]
-		self.cubes[26].colors = [self.get_val(rubik.F, 0, 2), 6, self.get_val(rubik.U, 2, 2), 6, 6, self.get_val(rubik.R, 0, 0)]
+		f, b, u, d, l, r = rubik.F, rubik.B, rubik.U, rubik.D, rubik.L, rubik.R
+		v = self.get_val
+		k = BLACK
+		# back sheet (z = -1)
+		self.cubes[0].colors = [k, v(b, 2, 2), k, v(d, 2, 0), v(l, 2, 0), k]
+		self.cubes[1].colors = [k, v(b, 2, 1), k, v(d, 2, 1), k, k]
+		self.cubes[2].colors = [k, v(b, 2, 0), k, v(d, 2, 2), k, v(r, 2, 2)]
+		self.cubes[3].colors = [k, v(b, 1, 2), k, k, v(l, 1, 0), k]
+		self.cubes[4].colors = [k, v(b, 1, 1), k, k, k, k]
+		self.cubes[5].colors = [k, v(b, 1, 0), k, k, k, v(r, 1, 2)]
+		self.cubes[6].colors = [k, v(b, 0, 2), v(u, 0, 0), k, v(l, 0, 0), k]
+		self.cubes[7].colors = [k, v(b, 0, 1), v(u, 0, 1), k, k, k]
+		self.cubes[8].colors = [k, v(b, 0, 0), v(u, 0, 2), k, k, v(r, 0, 2)]
+		# middle sheet (z = 0)
+		self.cubes[9].colors = [k, k, k, v(d, 1, 0), v(l, 2, 1), k]
+		self.cubes[10].colors = [k, k, k, v(d, 1, 1), k, k]
+		self.cubes[11].colors = [k, k, k, v(d, 1, 2), k, v(r, 2, 1)]
+		self.cubes[12].colors = [k, k, k, k, v(l, 1, 1), k]
+		self.cubes[13].colors = [k, k, k, k, k, k]
+		self.cubes[14].colors = [k, k, k, k, k, v(r, 1, 1)]
+		self.cubes[15].colors = [k, k, v(u, 1, 0), k, v(l, 0, 1), k]
+		self.cubes[16].colors = [k, k, v(u, 1, 1), k, k, k]
+		self.cubes[17].colors = [k, k, v(u, 1, 2), k, k, v(r, 0, 1)]
+		# front sheet (z = 1)
+		self.cubes[18].colors = [v(f, 2, 0), k, k, v(d, 0, 0), v(l, 2, 2), k]
+		self.cubes[19].colors = [v(f, 2, 1), k, k, v(d, 0, 1), k, k]
+		self.cubes[20].colors = [v(f, 2, 2), k, k, v(d, 0, 2), k, v(r, 2, 0)]
+		self.cubes[21].colors = [v(f, 1, 0), k, k, k, v(l, 1, 2), k]
+		self.cubes[22].colors = [v(f, 1, 1), k, k, k, k, k]
+		self.cubes[23].colors = [v(f, 1, 2), k, k, k, k, v(r, 1, 0)]
+		self.cubes[24].colors = [v(f, 0, 0), k, v(u, 2, 0), k, v(l, 0, 2), k]
+		self.cubes[25].colors = [v(f, 0, 1), k, v(u, 2, 1), k, k, k]
+		self.cubes[26].colors = [v(f, 0, 2), k, v(u, 2, 2), k, k, v(r, 0, 0)]
 
-	def get_instructions_to_solve(self, dest) -> list[str]:
-		s = solver.Solver(self.rubik, dest)
-		return s.solve()
+	def cubes_in_move(self, face: int, is_whole_cube: bool) -> list:
+		"""The cubies that turn with this move."""
+		if is_whole_cube:
+			return list(self.cubes)
+		axis = FACE_AXES[face]
+		return [cube for cube in self.cubes if np.dot(cube.position, axis) == 1]
 
-# Define a class for your 3D object
+	def apply_move(self, move: str):
+		"""Apply a move to the model and recolor the cubies."""
+		face, is_prime, is_whole_cube = parse_move(move)
+		if is_whole_cube:
+			# the face that ends up in front (and on the right) is the one the turn brings there.
+			back_rotation = rotation_matrix(FACE_AXES[face], -turn_angle(is_prime))
+
+			def center_brought_to(direction):
+				source = tuple(int(round(c)) for c in back_rotation @ np.array(direction))
+				return self.get_val(FACE_AXES.index(source), rubik.MIDDLE, rubik.MIDDLE)
+
+			front_color = center_brought_to(FACE_AXES[rubik.F])
+			right_color = center_brought_to(FACE_AXES[rubik.R])
+			self.rubik.bring_face_to_front(front_color, right_color, rubik.R)
+		else:
+			self.rubik.rot(move.rstrip("_"))
+		self.update_colors()
+
+	def get_instructions_to_solve(self, dest=patterns.DEFAULT) -> list[str]:
+		"""Moves that solve the cube as it is currently turned in the view."""
+		standard_solution = solver.Solver(self.rubik.cube, dest).solve()
+		# the solver names faces as in the standard orientation (orange front, white up):
+		# rename each move to the face where that center color is now.
+		centers = list(self.rubik.cube[:, rubik.MIDDLE, rubik.MIDDLE])
+		renamed = []
+		for move in standard_solution:
+			color = solver.STANDARD_CENTERS[FACE_LETTERS.index(move[0])]
+			renamed.append(FACE_LETTERS[centers.index(color)] + move[1:])
+		return renamed
+
+
 class Cube:
+	"""One of the 27 small cubes (cubies)."""
+
 	def __init__(self, position, size):
-		self.mini_cube_type = np.sum(np.abs(np.array(position)))
 		self.position = tuple(position)
 		self.size = size
-		self.rotation = [0, 0, 0]
-		self.colors = colors
+		self.colors = [BLACK] * 6
 
-	def update(self, angle, pos):
-		# Update the cube's rotation based on the elapsed time (dt)
-		self.rotation[0] += angle[0]
-		self.rotation[1] += angle[1]
-		self.rotation[2] += angle[2]
-		self.position = pos
-
-	def render(self):
-		# Set up the cube's transformation (position, rotation, size)
+	def render(self, turn=None):
+		"""Draw the cubie. turn is (degrees, axis) while its sheet is animating."""
 		glPushMatrix()
-		glTranslatef(*tuple(self.position))
-		glRotatef(self.rotation[0], 1, 0, 0)
-		glRotatef(self.rotation[1], 0, 1, 0)
-		glRotatef(self.rotation[2], 0, 0, 1)
+		if turn is not None:
+			glRotatef(turn[0], *turn[1])
+		glTranslatef(*self.position)
 		glScalef(*self.size)
 
 		# Draw the cube with different colors for each face
 		glBegin(GL_QUADS)
-		# Front face (orange)
+		# Front face
 		glColor3f(*colors[self.colors[rubik.F]])
 		glVertex3f(-1, -1, 1)
 		glVertex3f(1, -1, 1)
 		glVertex3f(1, 1, 1)
 		glVertex3f(-1, 1, 1)
 
-		# Back face (red)
+		# Back face
 		glColor3f(*colors[self.colors[rubik.B]])
 		glVertex3f(-1, -1, -1)
 		glVertex3f(1, -1, -1)
 		glVertex3f(1, 1, -1)
 		glVertex3f(-1, 1, -1)
 
-		# Up face (yellow)
+		# Up face
 		glColor3f(*colors[self.colors[rubik.U]])
 		glVertex3f(-1, 1, -1)
 		glVertex3f(1, 1, -1)
 		glVertex3f(1, 1, 1)
 		glVertex3f(-1, 1, 1)
 
-		# Down face (white)
+		# Down face
 		glColor3f(*colors[self.colors[rubik.D]])
 		glVertex3f(-1, -1, -1)
 		glVertex3f(1, -1, -1)
 		glVertex3f(1, -1, 1)
 		glVertex3f(-1, -1, 1)
 
-		# Left face (blue)
+		# Left face
 		glColor3f(*colors[self.colors[rubik.L]])
 		glVertex3f(-1, -1, -1)
 		glVertex3f(-1, 1, -1)
 		glVertex3f(-1, 1, 1)
 		glVertex3f(-1, -1, 1)
 
-		# Right face (green)
+		# Right face
 		glColor3f(*colors[self.colors[rubik.R]])
 		glVertex3f(1, -1, -1)
 		glVertex3f(1, 1, -1)
@@ -225,7 +262,6 @@ class Cube:
 
 		glEnd()
 
-		glLineWidth(2)
 		glBegin(GL_LINES)
 		glColor3fv((0, 0, 0))
 		for edge in edges:
@@ -233,136 +269,112 @@ class Cube:
 				glVertex3fv(vertices[vertex])
 		glEnd()
 
-		# Pop the cube's transformation matrix off the stack
 		glPopMatrix()
 
 
-# defining a font
-# smallfont = pygame.font.SysFont('Corbel',35)
-# color = (255,255,255)
-# # rendering a text written in
-# # this font
-# text = smallfont.render('quit' , True , color)
+class MoveAnimator:
+	"""Plays queued moves one at a time, a little each frame, based on elapsed time."""
 
-class CubeRotator:
-	def __init__(self):
-		self.cube3d = Rubik3D(patterns.CHECKER_BOARD)
+	def __init__(self, cube3d: Rubik3D, seconds_per_turn: float = DEFAULT_SECONDS_PER_TURN):
+		self.cube3d = cube3d
+		self.seconds_per_turn = seconds_per_turn
+		self.queue = deque()
+		self.current = None  # (move, face, is_prime, is_whole_cube)
+		self.progress = 0.0  # 0..1 of the current move
 
-		right =      [cube for cube in self.cube3d.cubes if list(cube.position)[0] ==  1]
-		left  =      [cube for cube in self.cube3d.cubes if list(cube.position)[0] == -1]
-		up    =      [cube for cube in self.cube3d.cubes if list(cube.position)[1] ==  1]
-		down  =      [cube for cube in self.cube3d.cubes if list(cube.position)[1] == -1]
-		front =      [cube for cube in self.cube3d.cubes if list(cube.position)[2] ==  1]
-		back  =      [cube for cube in self.cube3d.cubes if list(cube.position)[2] == -1]
-		mid_left  =  [cube for cube in self.cube3d.cubes if list(cube.position)[0] ==  0]
-		mid_up =     [cube for cube in self.cube3d.cubes if list(cube.position)[1] ==  0]
-		mid_front  = [cube for cube in self.cube3d.cubes if list(cube.position)[2] ==  0]
+	@property
+	def busy(self) -> bool:
+		return self.current is not None or len(self.queue) > 0
 
-		self.sheet_axis = [Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 1, 0),
-						   Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(1, 0, 0)]
-		self.sheets = [front, back, up, down, left, right, mid_left, mid_up, mid_front]
-		self.face_angles = [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [-1, 0, 0], [1, 0, 0]]
-		self.relative_faces = ["F", "B", "U", "D", "L", "R"]
+	def push(self, moves: list[str]):
+		for move in moves:
+			parse_move(move)  # reject bad moves now, not mid-animation
+		self.queue.extend(moves)
 
-	def get_rotation_matrix(self, num, angle, direction):
-		axis_num = 0
-		for i in range(3):
-			if angle[i] != 0:
-				axis_num = i
+	def update(self, dt: float):
+		"""Advance the animation by dt seconds; finished moves are applied to the model."""
+		while dt > 0:
+			if self.current is None:
+				if not self.queue:
+					return
+				move = self.queue.popleft()
+				self.current = (move, *parse_move(move))
+				self.progress = 0.0
 
-		rot_mat = trig_rot_mat_lut[(direction * angle[axis_num]) % 360]
-		u = self.sheet_axis[num].normalize()
-		x, y, z = u
-		dim_mat = [[[1, x ** 2], [x * y, z],  [x * z, y]],
-				   [[y * x, z],  [1, y ** 2], [y * z, x]],
-				   [[z * x, y],  [z * y, x],  [1, z ** 2]]]
+			remaining = (1.0 - self.progress) * self.seconds_per_turn
+			if dt < remaining:
+				self.progress += dt / self.seconds_per_turn
+				return
+			dt -= remaining
+			self.cube3d.apply_move(self.current[0])
+			self.current = None
+			self.progress = 0.0
 
-		rotation_matrix = np.empty((3, 3))
-		for i in range(3):
-			for j in range(3):
-				rotation_matrix[i, j] = np.dot(dim_mat[i][j], rot_mat[i][j])
+	def current_turn(self):
+		"""(degrees, axis, moving cubies) for the move being animated, or None."""
+		if self.current is None:
+			return None
+		_, face, is_prime, is_whole_cube = self.current
+		degrees = turn_angle(is_prime) * self.progress
+		return degrees, FACE_AXES[face], self.cube3d.cubes_in_move(face, is_whole_cube)
 
-		return rotation_matrix
 
-	def rotate(self, faces: list[int], direction: list[int], is_animated: bool):
-		angle_inc = 1 if is_animated else 90
-		angle_3d = [angle_inc * face_angle for face_angle in self.face_angles[faces[0]]]
-		rotation_matrix = self.get_rotation_matrix(faces[0], angle_3d, direction[0])
+def render(cube3d: Rubik3D, animator: MoveAnimator):
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+	current = animator.current_turn()
+	moving = set(map(id, current[2])) if current else set()
+	for cube in cube3d.cubes:
+		cube.render((current[0], current[1]) if id(cube) in moving else None)
 
-		for i in range(90 if is_animated else 1):
-			for face in faces:
-				sheet_of_cubes = []
-				for cube in self.sheets[face]:
-					sheet_of_cubes.append(Vector3(*tuple(cube.position)))
 
-				# Rotate the sheet of small cubes
-				for i, cube in enumerate(sheet_of_cubes):
-					sheet_of_cubes[i] = Vector3(*np.dot(rotation_matrix, cube))
+def move_for_key(event) -> str:
+	"""The move for a key press, or None. Shift = counter-clockwise, Ctrl = whole cube."""
+	letter = pygame.key.name(event.key).upper()
+	if letter not in FACE_LETTERS or len(letter) != 1:
+		return None
+	move = letter
+	if event.mod & pygame.KMOD_SHIFT:
+		move += "'"
+	if event.mod & pygame.KMOD_CTRL:
+		move += "_"
+	return move
 
-				# Update the cubes' rotations
-				clock.tick(240)
-				for i, cube in enumerate(self.sheets[face]):
-					cube.update([angle * direction[faces.index(face)] for angle in angle_3d], list(sheet_of_cubes[i]))
 
-			# Clear the screen
-			if is_animated:
-				glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-				# Render the cubes
-				for cube in self.cube3d.cubes:
-					cube.render()
+def main():
+	game_init()
+	cube3d = Rubik3D(patterns.CHECKER_BOARD)
+	animator = MoveAnimator(cube3d)
+	clock = pygame.time.Clock()
 
-			# Flip the display
-			pygame.display.flip()
+	while True:
+		dt = clock.tick(FPS) / 1000.0
 
-	def instruction_interpreter(self, instruction: str):
-		whole_cube = {0: [1, 8], 1: [0, 8], 2: [3, 7], 3: [2, 7], 4: [5, 6], 5: [4, 6]}
-		faces = []
-		directions = []
-		faces.append(self.relative_faces.index(instruction[0]))
-		# if len(instruction) > 0:
+		for event in pygame.event.get():
+			if event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE):
+				pygame.quit()
+				sys.exit()
+			if event.type != pygame.KEYDOWN:
+				continue
 
-		directions.append(1 if (len(instruction) > 1) and (instruction[1] == "'") else -1)
-		if (len(instruction) > 0) and (instruction[-1] == "_"):
-			faces.extend(whole_cube.get(faces[0]))
-			directions.extend([directions[0], directions[0]])
+			move = move_for_key(event)
+			if move is not None:
+				animator.push([move])
+			elif event.key == pygame.K_m:
+				animator.push([random.choice(rubik.VALID_MOVES) for _ in range(SCRAMBLE_LENGTH)])
+			elif event.key == pygame.K_s and not animator.busy:
+				try:
+					animator.push(cube3d.get_instructions_to_solve())
+				except solver.InvalidCubeError as error:
+					print("cannot solve:", error)
+			elif event.key in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS):
+				animator.seconds_per_turn = max(0.05, animator.seconds_per_turn / 1.5)
+			elif event.key in (pygame.K_MINUS, pygame.K_KP_MINUS):
+				animator.seconds_per_turn = min(2.0, animator.seconds_per_turn * 1.5)
 
-		return faces, directions
+		animator.update(dt)
+		render(cube3d, animator)
+		pygame.display.flip()
 
-	def animated_rotation(self, instruction: str):
-		face, directions = self.instruction_interpreter(instruction)
-		self.rotate(face, directions, True)
-		self.rotate(face, [-1 * dir for dir in directions], False)
 
 if __name__ == "__main__":
-	game_init()
-	cube_rotator = CubeRotator()
-	instructions = ["F_", "F'_", "U_", "U'_", "L_", "L'_",
-					"F", "F", "B'", "B'", "U", "U", "D'", "D'", "L", "L", "R'", "R'",
-					"F'", "F'", "B", "B", "U'", "U'", "D", "D", "L'", "L'", "R", "R"]
-	i = 0
-
-	# Start the game loop
-	clock = pygame.time.Clock()
-	orientations = {"F": (0, 2), "F'": (0, 3), "L": (2, 5), "L'": (3, 5), "U": (5, 1), "U'": (4, 0)}
-	l = len(instructions)
-	while True:
-		cube_rotator.cube3d.update_colors()
-		# Handle events
-		for event in pygame.event.get():
-			if event.type == pygame.QUIT:
-				pygame.quit()
-				exit()
-			elif event.type == pygame.KEYDOWN:
-				if event.key == pygame.K_ESCAPE:
-					pygame.quit()
-					exit()
-		if instructions[i][-1] == "_":
-			front, right = orientations.get(instructions[i][:-1])
-			front_color = cube_rotator.cube3d.rubik.get_val(front, 1, 1)
-			right_color = cube_rotator.cube3d.rubik.get_val(right, 1, 1)
-			cube_rotator.cube3d.rubik.bring_face_to_front(front_color, right_color)
-		else:
-			cube_rotator.cube3d.rubik.play([instructions[i]])
-		cube_rotator.animated_rotation(instructions[i])
-		i += 1
-		i %= l
+	main()

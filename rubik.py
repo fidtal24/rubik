@@ -20,7 +20,7 @@ YELLOW = 3
 BLUE   = 4
 GREEN  = 5
 
-# tile posisions
+# tile positions
 FIRST = 0
 MIDDLE = 1
 LAST = 2
@@ -53,6 +53,7 @@ SIDE_SEQ = [SIDE_SEQ_F, SIDE_SEQ_B, SIDE_SEQ_U, SIDE_SEQ_D, SIDE_SEQ_L, SIDE_SEQ
 
 #strings to faces:
 FACES_DICT = {"F": F, "B" : B, "U" : U, "D" : D, "L" : L, "R" : R}
+VALID_MOVES = [face + suffix for face in "FBUDLR" for suffix in ("", "'")]
 
 # corners: (relative to the orientation)
 CORNERS = [
@@ -61,7 +62,7 @@ CORNERS = [
 			[[F, LAST, LAST],   [D, FIRST, LAST],  [R, LAST, FIRST]],
 			[[F, LAST, FIRST],  [D, FIRST, FIRST], [L, LAST, LAST]],
 
-			[[B, FIRST, FIRST], [U, FIRST, LAST],  [R, FIRST, FIRST]],
+			[[B, FIRST, FIRST], [U, FIRST, LAST],  [R, FIRST, LAST]],
 			[[B, FIRST, LAST],  [U, FIRST, FIRST], [L, FIRST, FIRST]],
 			[[B, LAST, LAST],   [D, LAST, FIRST],  [L, LAST, FIRST]],
 			[[B, LAST, FIRST],  [D, LAST, LAST],   [R, LAST, LAST]]
@@ -86,7 +87,7 @@ EDGES = [
 ]
 
 # serves the bring_face_to_front method.
-# orintation goes that: front, back, up, down, left, right
+# orientation goes like this: front, back, up, down, left, right
 CUBE_ORIENTATIONS = [[[], [], [ORANGE, RED, BLUE, GREEN, YELLOW, WHITE], [ORANGE, RED, GREEN, BLUE, WHITE, YELLOW], [ORANGE, RED, YELLOW, WHITE, GREEN, BLUE], [ORANGE, RED, WHITE, YELLOW, BLUE, GREEN]],
 					 [[], [], [RED, ORANGE, GREEN, BLUE, YELLOW, WHITE], [RED, ORANGE, BLUE, GREEN, WHITE, YELLOW], [RED, ORANGE, WHITE, YELLOW, GREEN, BLUE], [RED, ORANGE, YELLOW, WHITE, BLUE, GREEN]],
 					 [[WHITE, YELLOW, GREEN, BLUE, RED, ORANGE], [WHITE, YELLOW, BLUE, GREEN, ORANGE, RED], [], [], [WHITE, YELLOW, ORANGE, RED, GREEN, BLUE], [WHITE, YELLOW, RED, ORANGE, BLUE, GREEN]],
@@ -122,9 +123,6 @@ ROTATIONS_OF_ORIENTATIONS = [
 	[F_L,   F_R,   U_L,   U_R,   U_D,   EMPTY]
 ]
 
-# F-U, F-R, F-D, F-L, F-B
-x = [F_U, F_R, F_D, F_L, F-B]
-
 # color functions:
 def red(text):
 	return "\033[1;30;41m" + text + "\033[0m"
@@ -151,8 +149,8 @@ def color(tile_val: int):
 
 class Rubik:
 	def __init__(self, cube):
-		self.cube = cube
-		self.changes_of_orientation = 0
+		# copy, so moves never change the caller's array (e.g. the shared patterns).
+		self.cube = np.array(cube, copy=True)
 
 	def rot_sheet(self, sheet, direction):
 		row_seq, col_seq = SHEET_SEQ[direction]
@@ -171,6 +169,8 @@ class Rubik:
 		self.cube[tuple(side_seq[3])] = temp_row
 
 	def instruction_interpreter(self, instruction: str) -> tuple[int, int]:
+		if instruction not in VALID_MOVES:
+			raise ValueError(f"invalid move {instruction!r}; expected one of {VALID_MOVES}")
 		face = FACES_DICT[instruction[0]]
 		direction = CW if len(instruction) == 1 else CCW
 		return face, direction
@@ -182,10 +182,10 @@ class Rubik:
 		self.rot_sheet(face, direction)
 
 	def bring_face_to(self, face: int, to: int):
-		desired_location = 0
-		for i in range(6):
-			if self.cube[i, MIDDLE, MIDDLE] == face:
-				desired_location = i
+		locations = [i for i in range(6) if self.cube[i, MIDDLE, MIDDLE] == face]
+		if len(locations) != 1:
+			raise ValueError(f"color {face} is not the center of exactly one face")
+		desired_location = locations[0]
 		instructions_for_rotations = ROTATIONS_OF_ORIENTATIONS[desired_location][to]
 		for instruction in instructions_for_rotations[0]:
 			self.rot_sheet(*self.instruction_interpreter(instruction))
@@ -236,22 +236,3 @@ class Rubik:
 		print("    |" + color(self.cube[D, MIDDLE, FIRST]) + color(self.cube[D, MIDDLE, MIDDLE]) + color(self.cube[D, MIDDLE, LAST]) +"|")
 		print("    |" + color(self.cube[D, LAST, FIRST])   + color(self.cube[D, LAST, MIDDLE])   + color(self.cube[D, LAST, LAST])   +"|")
 		print("\n")
-
-cube = np.array([[[ORANGE, ORANGE, ORANGE],
-				  [ORANGE, ORANGE, ORANGE],
-				  [ORANGE, ORANGE, ORANGE]], # orange
-				 [[RED, RED, RED],
-				  [RED, RED, RED],
-				  [RED, RED, RED]], # red
-				 [[WHITE, WHITE, WHITE],
-				  [WHITE, WHITE, WHITE],
-				  [WHITE, WHITE, WHITE]], # white
-				 [[YELLOW, YELLOW, YELLOW],
-				  [YELLOW, YELLOW, YELLOW],
-				  [YELLOW, YELLOW, YELLOW]], # yellow
-				 [[BLUE, BLUE, BLUE],
-				  [BLUE, BLUE, BLUE],
-				  [BLUE, BLUE, BLUE]], # blue
-				 [[GREEN, GREEN, GREEN],
-				  [GREEN, GREEN, GREEN],
-				  [GREEN, GREEN, GREEN]]]) # green
