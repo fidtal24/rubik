@@ -25,11 +25,29 @@ python3 -m venv .venv
 | `2`…`9`, then a face key | turn only that inner layer (`2` `R` = `2R`) |
 | + `Alt` | wide: the outer 2 layers (`3` `Alt`+`R` = `3Rw`) |
 | + `Ctrl` | turn the whole cube that way |
+| `←` `→` `↑` `↓` | turn the whole cube the way the arrow points |
+| `Shift` + `←` `→` | roll the cube around the front face |
 | `Z` / `Backspace` | undo |
 | `M` | scramble |
 | `S` | solve (animated; 3x3 only for now) |
+| `P` | next pattern |
 | `+` / `-` | faster / slower |
 | `Esc` | quit |
+
+## Play in the browser
+
+The web version runs the same Python package in the browser (with [Pyodide](https://pyodide.org))
+and draws it with [three.js](https://threejs.org): rounded cubies, lighting, smooth turns. It
+also has a pattern picker and a sticker editor for making your own starting cube.
+
+```bash
+.venv/bin/python scripts/build_web.py --serve   # then open http://localhost:8000
+```
+
+`build_web.py` bundles `src/rubik` (without the pygame parts) into `web/rubik.zip`; the page
+loads Python and numpy from the jsDelivr CDN on first visit. Drag to look around; the keys are
+the same as in the desktop game (whole-cube turns are on the arrow keys only, since the browser
+keeps Ctrl shortcuts for itself). Patterns you save in the editor are kept in the browser.
 
 ## Solve from the command line
 
@@ -38,6 +56,18 @@ python3 -m venv .venv
 .venv/bin/rubik-solve --random 25 --seed 1 --show   # print the cube after each stage
 .venv/bin/rubik-solve "Rw 2U F" --size 4            # prints the cube (no 4x4 solver yet)
 ```
+
+## Starting states
+
+Named patterns: `solved`, `checkerboard` (odd sizes), `superflip`, `six spots`, `cube in cube`
+(3x3). Any cube can be written as text, the 6 faces F B U D L R as color letters O R W Y B G:
+
+```
+OOOOOOOOO RRRRRRRRR WWWWWWWWW YYYYYYYYY BBBBBBBBB GGGGGGGGG
+```
+
+`rubik-game --start superflip`, `--start my_cube.json` or `--start "<text>"` (also for
+`rubik-solve`). A `.json` pattern file is `{"name": "...", "cube": "<text>"}`.
 
 ## Notation
 
@@ -71,8 +101,11 @@ src/rubik/
     input.py      keys to actions
     render_gl.py  drawing
     app.py        window and event loop
+  web/          bridge.py: the game as a JSON API for the browser
   cli/          terminal printing and the rubik-solve command
 tests/
+web/            the browser app (index.html, main.js, style.css)
+scripts/        build_web.py
 ```
 
 Adding a solving method: write a class with `name`, `sizes` (the cube sizes it handles) and

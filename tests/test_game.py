@@ -147,6 +147,12 @@ class TestGameState:
 	([pygame.K_3, pygame.K_r], pygame.KMOD_LALT | pygame.KMOD_SHIFT, "3Rw'"),
 	([pygame.K_4, pygame.K_r], 0, None),  # no 4th layer on a 3x3
 	([pygame.K_2, pygame.K_m, pygame.K_r], 0, "R"),  # another key cancels the layer
+	([pygame.K_LEFT], 0, "U_"),
+	([pygame.K_RIGHT], 0, "U'_"),
+	([pygame.K_UP], 0, "R_"),
+	([pygame.K_DOWN], 0, "R'_"),
+	([pygame.K_RIGHT], pygame.KMOD_SHIFT, "F_"),
+	([pygame.K_LEFT], pygame.KMOD_SHIFT, "F'_"),
 	([pygame.K_s], 0, "solve"),
 	([pygame.K_z], 0, "undo"),
 	([pygame.K_ESCAPE], 0, "quit"),

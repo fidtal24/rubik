@@ -6,6 +6,7 @@ from typing import Iterable, Optional, Union
 from rubik.core.cube import Cube
 from rubik.core.notation import STANDARD_SCHEME, Move, MoveLike, layer_moves, parse_moves
 from rubik.core.patterns import solved
+from rubik.core.validation import validate_state
 from rubik.solvers import Solver, get_solver
 
 DEFAULT_SECONDS_PER_TURN = 0.3
@@ -16,9 +17,15 @@ MAX_SECONDS_PER_TURN = 2.0
 class GameState:
 	def __init__(self, start=None, solver: Solver = None, seconds_per_turn: float = DEFAULT_SECONDS_PER_TURN,
 				 size: int = 3):
-		self.cube = Cube(solved(size) if start is None else start)
 		self.solver = solver or get_solver()
 		self.seconds_per_turn = seconds_per_turn
+		self.reset(solved(size) if start is None else start)
+
+	def reset(self, state):
+		"""Start over from a new cube state (any size). Raises InvalidCubeError for impossible
+		looking states; drops queued moves and history."""
+		validate_state(state, "start")
+		self.cube = Cube(state)
 		self.queue = deque()  # (move, record in history)
 		self.current: Optional[Move] = None
 		self.current_is_recorded = True

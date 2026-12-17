@@ -36,9 +36,9 @@ def validate_state(state, name: str = "cube") -> np.ndarray:
 	n = arr.shape[1]
 	if not np.issubdtype(arr.dtype, np.integer) or arr.min() < 0 or arr.max() > 5:
 		raise InvalidCubeError(f"{name}: colors must be integers 0..5")
-	counts = np.bincount(arr.ravel(), minlength=6)
-	if list(counts) != [n * n] * 6:
-		raise InvalidCubeError(f"{name}: each color must appear {n * n} times, got counts {list(counts)}")
+	counts = [int(c) for c in np.bincount(arr.ravel(), minlength=6)]
+	if counts != [n * n] * 6:
+		raise InvalidCubeError(f"{name}: each color must appear {n * n} times, got counts {counts}")
 
 	if n % 2 == 1:
 		middle = n // 2

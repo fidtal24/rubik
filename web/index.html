@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Rubik's cube</title>
+	<link rel="stylesheet" href="style.css">
+	<script type="importmap">
+	{
+		"imports": {
+			"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+			"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+		}
+	}
+	</script>
+	<script src="https://cdn.jsdelivr.net/pyodide/v0.29.5/full/pyodide.js"></script>
+	<script type="module" src="main.js"></script>
+</head>
+<body>
+	<div id="stage" aria-label="3D cube"></div>
+
+	<div id="loading">
+		<div class="spinner" aria-hidden="true"></div>
+		<p id="loading-text">Loading Python…</p>
+	</div>
+
+	<aside id="panel" hidden>
+		<header>
+			<h1>Rubik's cube</h1>
+			<span id="badge" class="badge">solved</span>
+		</header>
+
+		<section>
+			<h2>Cube</h2>
+			<label class="row">Size
+				<select id="size"></select>
+			</label>
+			<label class="row">Start from
+				<select id="pattern"></select>
+			</label>
+			<p id="pattern-description" class="hint"></p>
+		</section>
+
+		<section id="play-controls">
+			<h2>Play</h2>
+			<div class="buttons">
+				<button id="scramble" title="M">Scramble</button>
+				<button id="solve" class="primary" title="S">Solve</button>
+				<button id="undo" title="Z">Undo</button>
+				<button id="reset-view">Reset view</button>
+			</div>
+			<form id="moves-form" class="row">
+				<input id="moves" placeholder="Type moves: R U R' U'" autocomplete="off" spellcheck="false">
+				<button>Play</button>
+			</form>
+			<label class="row">Speed
+				<input id="speed" type="range" min="1" max="20" step="0.5" value="3.5" title="turns per second">
+			</label>
+			<p class="stats"><span id="moves-count">0</span> moves · <span id="queued">0</span> queued</p>
+		</section>
+
+		<section>
+			<h2>Create your own</h2>
+			<div class="buttons">
+				<button id="edit">Paint stickers</button>
+			</div>
+			<div id="editor" hidden>
+				<p class="hint">Pick a color, then click stickers. Drag to look around.</p>
+				<div id="palette" role="radiogroup" aria-label="Sticker color"></div>
+				<div class="buttons">
+					<button id="edit-check">Check</button>
+					<button id="edit-use" class="primary">Use this cube</button>
+					<button id="edit-cancel">Cancel</button>
+				</div>
+				<label class="row">Name
+					<input id="save-name" placeholder="My pattern" autocomplete="off">
+				</label>
+				<div class="buttons">
+					<button id="edit-save">Save to my patterns</button>
+				</div>
+			</div>
+			<details>
+				<summary>Cube as text</summary>
+				<p class="hint">Faces F B U D L R, colors O R W Y B G.</p>
+				<textarea id="cube-text" rows="3" spellcheck="false"></textarea>
+				<div class="buttons">
+					<button id="text-load">Load text</button>
+					<button id="text-copy">Copy</button>
+				</div>
+			</details>
+		</section>
+
+		<details class="help">
+			<summary>Keys</summary>
+			<dl>
+				<dt>F B U D L R</dt><dd>turn a face clockwise</dd>
+				<dt>Shift +</dt><dd>counter-clockwise</dd>
+				<dt>2–9, then a face</dt><dd>an inner layer (2 R = 2R)</dd>
+				<dt>Alt +</dt><dd>wide: outer layers together</dd>
+				<dt>← → ↑ ↓</dt><dd>turn the whole cube</dd>
+				<dt>Shift + ← →</dt><dd>roll the cube</dd>
+				<dt>Z</dt><dd>undo</dd>
+				<dt>M / S</dt><dd>scramble / solve</dd>
+				<dt>+ / −</dt><dd>faster / slower</dd>
+				<dt>Drag</dt><dd>look around (letters stay with the cube)</dd>
+			</dl>
+		</details>
+	</aside>
+
+	<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

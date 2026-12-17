@@ -6,11 +6,24 @@ import pygame
 from rubik.core.notation import Face, Move
 
 HELP = ("F B U D L R: turn  |  Shift: counter-clockwise  |  1-9 first: inner layer  |  Alt: wide  |  "
-		"Ctrl: whole cube  |  Z: undo  |  M: scramble  |  S: solve  |  +/-: speed  |  Esc: quit")
+		"Arrows: turn the cube  |  Z: undo  |  M: scramble  |  S: solve  |  P: next pattern  |  +/-: speed  |  Esc: quit")
 
 FACE_KEYS = {pygame.K_f: Face.F, pygame.K_b: Face.B, pygame.K_u: Face.U,
 			 pygame.K_d: Face.D, pygame.K_l: Face.L, pygame.K_r: Face.R}
 LAYER_KEYS = {getattr(pygame, f"K_{i}"): i for i in range(1, 10)}
+
+# arrows turn the whole cube the way the arrow points (the front face moves that way);
+# Shift + left / right rolls it around the front face instead.
+ARROW_MOVES = {
+	pygame.K_LEFT: Move(Face.U, 1, whole_cube=True),
+	pygame.K_RIGHT: Move(Face.U, 3, whole_cube=True),
+	pygame.K_UP: Move(Face.R, 1, whole_cube=True),
+	pygame.K_DOWN: Move(Face.R, 3, whole_cube=True),
+}
+ROLL_MOVES = {
+	pygame.K_LEFT: Move(Face.F, 3, whole_cube=True),
+	pygame.K_RIGHT: Move(Face.F, 1, whole_cube=True),
+}
 
 ACTION_KEYS = {
 	pygame.K_ESCAPE: "quit",
@@ -18,6 +31,7 @@ ACTION_KEYS = {
 	pygame.K_BACKSPACE: "undo",
 	pygame.K_m: "scramble",
 	pygame.K_s: "solve",
+	pygame.K_p: "next pattern",
 	pygame.K_PLUS: "faster",
 	pygame.K_EQUALS: "faster",
 	pygame.K_KP_PLUS: "faster",
@@ -39,6 +53,10 @@ class KeyboardInput:
 			self.pending_layer = LAYER_KEYS[key]
 			return None
 		layer, self.pending_layer = self.pending_layer, None
+		if key in ARROW_MOVES:
+			if mod & pygame.KMOD_SHIFT and key in ROLL_MOVES:
+				return ROLL_MOVES[key]
+			return ARROW_MOVES[key]
 		if key not in FACE_KEYS:
 			return ACTION_KEYS.get(key)
 
