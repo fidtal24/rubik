@@ -9,12 +9,11 @@ Move text:
 	"2R"   turn only the second layer from the right (also "3R", ...)
 	"Rw"   turn the outer 2 layers together ("3Rw": the outer 3 layers)
 """
-from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import Iterable, Union
+from collections.abc import Iterable
 
 
 class Face(IntEnum):
@@ -86,7 +85,7 @@ class Move:
 		return tuple(range(self.depth, self.depth + self.width))
 
 	@classmethod
-	def parse(cls, text: Union[str, "Move"]) -> "Move":
+	def parse(cls, text: str | Move) -> Move:
 		if isinstance(text, Move):
 			return text
 		if not isinstance(text, str):
@@ -106,7 +105,7 @@ class Move:
 	def is_prime(self) -> bool:
 		return self.turns == 3
 
-	def inverse(self) -> "Move":
+	def inverse(self) -> Move:
 		return Move(self.face, 4 - self.turns, self.whole_cube, self.depth, self.width)
 
 	def __str__(self) -> str:
@@ -122,7 +121,7 @@ class Move:
 		return f"Move({str(self)!r})"
 
 
-MoveLike = Union[str, Move]
+type MoveLike = str | Move
 
 # the 12 quarter-turn face moves.
 QUARTER_TURNS = tuple(Move(face, turns) for face in Face for turns in (1, 3))
@@ -140,7 +139,7 @@ def layer_moves(n: int) -> tuple:
 	return tuple(moves)
 
 
-def parse_moves(moves: Union[str, Iterable[MoveLike]]) -> list[Move]:
+def parse_moves(moves: str | Iterable[MoveLike]) -> list[Move]:
 	"""Parse "R U F'" or an iterable of move strings / Moves."""
 	if isinstance(moves, str):
 		moves = moves.split()

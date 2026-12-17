@@ -1,1 +1,1 @@
-"""The 3D game: state and input are plain Python; render_gl and app use pygame + OpenGL."""
+"""The game logic behind the web app: animated move queue, undo, and the 3D cubie layout."""

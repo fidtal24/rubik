@@ -3,9 +3,8 @@
 Moves are permutations of the stickers, generated from the 3D geometry in rubik.core.geometry
 and cached per cube size.
 """
-from __future__ import annotations
 
-from typing import Iterable, Union
+from collections.abc import Iterable
 
 import numpy as np
 
@@ -82,7 +81,7 @@ class Cube:
 		view.flags.writeable = False
 		return view
 
-	def copy(self) -> "Cube":
+	def copy(self) -> Cube:
 		return Cube(self._state)
 
 	def __eq__(self, other) -> bool:
@@ -120,7 +119,7 @@ class Cube:
 		move = Move.parse(move)
 		self._permute(geometry.layer_turn_permutation(self.size, move.face, move.turns, move.layers(self.size)))
 
-	def apply_all(self, moves: Union[str, Iterable[MoveLike]]):
+	def apply_all(self, moves: str | Iterable[MoveLike]):
 		for move in parse_moves(moves):
 			self.apply(move)
 

@@ -6,7 +6,7 @@ import pytest
 
 from rubik.core import (Cube, InvalidCubeError, Move, layer_moves, solved, to_standard_orientation,
 						validate_state)
-from rubik.core.notation import FACE_AXES, Face
+from rubik.core.notation import Face
 from rubik.game import geometry
 from rubik.game.state import GameState
 from rubik.solvers import UnsupportedCubeSize, get_solver, solvers_for_size

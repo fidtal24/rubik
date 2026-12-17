@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/";
+const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const COLOR_LETTERS = "ORWYBG";
 const COLOR_NAMES = ["orange", "red", "white", "yellow", "blue", "green"];
 const STICKER_COLORS = ["#ff6a13", "#c8102e", "#f4f4ef", "#ffd200", "#0a47b8", "#00a356"];
@@ -324,6 +324,7 @@ function setupPanel(info) {
 		if (playMoves($("moves").value)) $("moves").value = "";
 	});
 	$("speed").addEventListener("input", (e) => call("set_speed", 1 / Number(e.target.value)));
+	call("set_speed", 1 / Number($("speed").value));  // the browser may restore the slider on reload
 	$("text-load").addEventListener("click", () => {
 		if (report(call("load_text", $("cube-text").value.trim()), "Loaded.")) rebuild();
 	});

@@ -1,14 +1,10 @@
-import os
 import random
 
 import numpy as np
 import pytest
 
-# let pygame import without a display (CI, headless runs).
-os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-
-from rubik.core import QUARTER_TURNS, Cube, Move  # noqa: E402
-from rubik.core.patterns import SOLVED as _SOLVED  # noqa: E402
+from rubik.core import QUARTER_TURNS, Cube, Move
+from rubik.core.patterns import SOLVED as _SOLVED
 
 MOVES = [str(move) for move in QUARTER_TURNS]
 SOLVED = np.array(_SOLVED)

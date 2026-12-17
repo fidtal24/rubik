@@ -1,4 +1,4 @@
-"""3D layout of the visible cubies and which model sticker each cubie face shows. No OpenGL here.
+"""3D layout of the visible cubies and which model sticker each cubie face shows.
 
 Positions use rubik.core.geometry's doubled integer coordinates: for N = 3 they are -2, 0, 2.
 """

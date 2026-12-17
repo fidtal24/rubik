@@ -2,17 +2,14 @@
 import random
 
 import numpy as np
-import pygame
 import pytest
 
 from rubik.core import Cube, Move
 from rubik.core.notation import FACE_AXES, Face
 from rubik.core.patterns import CHECKER_BOARD
 from rubik.game import geometry
-from rubik.game.app import handle_key
-from rubik.game.input import KeyboardInput
 from rubik.game.state import GameState
-from tests.conftest import MOVES, SOLVED, is_solved, replay, scrambled
+from tests.conftest import MOVES, SOLVED, replay, scrambled
 
 ALL_MOVES = MOVES + [f + "2" for f in "FBUDLR"]
 WHOLE_CUBE_MOVES = [m + "_" for m in ALL_MOVES]
@@ -135,51 +132,3 @@ class TestGameState:
 		state.push("R U_")
 		state.update(10)
 		assert np.array_equal(CHECKER_BOARD, checker_board)
-
-
-@pytest.mark.parametrize("keys, mod, expected", [
-	([pygame.K_f], 0, "F"),
-	([pygame.K_r], pygame.KMOD_LSHIFT, "R'"),
-	([pygame.K_u], pygame.KMOD_LCTRL, "U_"),
-	([pygame.K_l], pygame.KMOD_SHIFT | pygame.KMOD_CTRL, "L'_"),
-	([pygame.K_2, pygame.K_r], 0, "2R"),
-	([pygame.K_r], pygame.KMOD_LALT, "Rw"),
-	([pygame.K_3, pygame.K_r], pygame.KMOD_LALT | pygame.KMOD_SHIFT, "3Rw'"),
-	([pygame.K_4, pygame.K_r], 0, None),  # no 4th layer on a 3x3
-	([pygame.K_2, pygame.K_m, pygame.K_r], 0, "R"),  # another key cancels the layer
-	([pygame.K_LEFT], 0, "U_"),
-	([pygame.K_RIGHT], 0, "U'_"),
-	([pygame.K_UP], 0, "R_"),
-	([pygame.K_DOWN], 0, "R'_"),
-	([pygame.K_RIGHT], pygame.KMOD_SHIFT, "F_"),
-	([pygame.K_LEFT], pygame.KMOD_SHIFT, "F'_"),
-	([pygame.K_s], 0, "solve"),
-	([pygame.K_z], 0, "undo"),
-	([pygame.K_ESCAPE], 0, "quit"),
-	([pygame.K_q], 0, None),
-])
-def test_keys(keys, mod, expected):
-	keyboard = KeyboardInput()
-	result = [keyboard.action(key, mod, size=3) for key in keys][-1]
-	if isinstance(expected, str) and expected[0] in "FBUDLR234":
-		expected = Move.parse(expected)
-	assert result == expected
-
-
-def test_handle_key_drives_the_game():
-	state = GameState(SOLVED, seconds_per_turn=0.1)
-	keyboard = KeyboardInput()
-	assert handle_key(state, keyboard, pygame.K_r, 0)
-	state.update(1)
-	assert handle_key(state, keyboard, pygame.K_z, 0)
-	state.update(1)
-	assert is_solved(state.cube.state)
-	assert not handle_key(state, keyboard, pygame.K_ESCAPE, 0)
-
-
-def test_solve_key_on_a_cube_without_a_solver_does_not_crash(capsys):
-	state = GameState(size=4)
-	state.push("Rw U")
-	state.update(10)
-	assert handle_key(state, KeyboardInput(), pygame.K_s, 0)
-	assert "only solves 3x3" in capsys.readouterr().out

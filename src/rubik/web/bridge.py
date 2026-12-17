@@ -1,10 +1,9 @@
-"""The game as a JSON API for the browser (runs inside Pyodide; no pygame or OpenGL).
+"""The game as a JSON API for the browser (runs inside Pyodide).
 
 JavaScript keeps one WebGame, calls frame(dt) every animation frame and draws what it returns.
 Every method returns a JSON string, so nothing but text crosses between Python and JavaScript.
 """
 import json
-from typing import Optional
 
 from rubik.core import geometry as core_geometry
 from rubik.core.notation import FACE_AXES, Face, Move
@@ -28,7 +27,7 @@ def _error(error) -> str:
 class WebGame:
 	def __init__(self, size: int = 3, pattern: str = "solved"):
 		self.state = GameState(pattern_state(pattern, size))
-		self.pattern_name: Optional[str] = pattern
+		self.pattern_name: str | None = pattern
 		self._move_cubies = (None, [])
 
 	# --- what to draw ---

@@ -6,21 +6,15 @@ on:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Python 3.9 (the local .venv version) is not available on newer Ubuntu runners.
-          - python-version: "3.9"
-            os: ubuntu-24.04
-          - python-version: "3.11"
-            os: ubuntu-latest
-    env:
-      SDL_VIDEODRIVER: dummy
+        # 3.14 is what the browser version runs (Pyodide 314); 3.15 is the latest.
+        python-version: ["3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements-dev.txt && pip install -e . --no-deps

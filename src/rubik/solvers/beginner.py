@@ -1,7 +1,7 @@
 """The beginner (layer-by-layer) method: white cross, first layer, second layer, yellow cross,
 yellow edges, yellow corners. Simple to follow, but solutions are long (about 175 moves)."""
 import random
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -14,7 +14,7 @@ from rubik.solvers.base import UnsupportedCubeSize, cube_size
 from rubik.solvers.buffer import InstructionsBuffer
 
 # called after each stage with the stage name and the working cube's state.
-Observer = Optional[Callable[[str, np.ndarray], None]]
+type Observer = Callable[[str, np.ndarray], None] | None
 
 # cubes
 CURR = 0
@@ -407,7 +407,7 @@ class BeginnerRun:
 				self.bring_face_to_front(CURR, r.ORANGE, r.YELLOW, r.U)
 				self.play(instructions)
 			elif len(plused_edges) == 3:
-				plused_edge = list(set(plused_edges) ^ set([r.ORANGE, r.BLUE, r.RED, r.GREEN]))[0]
+				plused_edge = list(set(plused_edges) ^ {r.ORANGE, r.BLUE, r.RED, r.GREEN})[0]
 				self.bring_face_to_front(CURR, plused_edge, r.YELLOW, r.U)
 				self.play(instructions)
 			elif len(plused_edges) == 2:

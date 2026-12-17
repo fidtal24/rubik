@@ -1,7 +1,7 @@
-"""Game state: the cube, queued moves, the move being animated, and history for undo. No OpenGL."""
+"""Game state: the cube, queued moves, the move being animated, and history for undo."""
 import random
 from collections import deque
-from typing import Iterable, Optional, Union
+from collections.abc import Iterable
 
 from rubik.core.cube import Cube
 from rubik.core.notation import STANDARD_SCHEME, Move, MoveLike, layer_moves, parse_moves
@@ -27,7 +27,7 @@ class GameState:
 		validate_state(state, "start")
 		self.cube = Cube(state)
 		self.queue = deque()  # (move, record in history)
-		self.current: Optional[Move] = None
+		self.current: Move | None = None
 		self.current_is_recorded = True
 		self.progress = 0.0  # 0..1 of the current move
 		self.history: list[Move] = []
@@ -40,7 +40,7 @@ class GameState:
 	def size(self) -> int:
 		return self.cube.size
 
-	def push(self, moves: Union[str, Iterable[MoveLike]], record: bool = True):
+	def push(self, moves: str | Iterable[MoveLike], record: bool = True):
 		"""Queue moves to animate. Bad moves, or moves that don't fit this cube's size, are
 		rejected before anything is queued."""
 		moves = parse_moves(moves)

@@ -1,14 +1,10 @@
 import numpy as np
-import pygame
 import pytest
 
-from rubik.core import (CHECKER_BOARD, PATTERNS, Cube, InvalidCubeError, from_text, pattern_state,
+from rubik.core import (CHECKER_BOARD, PATTERNS, Cube, from_text, pattern_state,
 						patterns_for_size, resolve_start, solved, to_text, validate_state)
 from rubik.core.cube import CORNERS, EDGES
 from rubik.core.patterns import load_pattern_file, save_pattern_file
-from rubik.game.app import handle_key, next_pattern, parse_args
-from rubik.game.input import KeyboardInput
-from rubik.game.state import GameState
 from rubik.solvers import get_solver
 
 SOLVED_TEXT = "OOOOOOOOO RRRRRRRRR WWWWWWWWW YYYYYYYYY BBBBBBBBB GGGGGGGGG"
@@ -96,36 +92,3 @@ def test_resolve_start_accepts_names_and_text():
 
 def test_every_listed_pattern_has_a_description():
 	assert all(p.description for p in PATTERNS.values())
-
-
-class TestGame:
-	def test_p_cycles_through_the_patterns_for_the_size(self):
-		state = GameState()
-		names = patterns_for_size(3)
-		seen = [next_pattern(state) for _ in range(len(names) + 1)]
-		assert seen == names + names[:1]
-		assert np.array_equal(state.cube.state, pattern_state(names[0]))
-
-	def test_p_is_ignored_while_moving(self):
-		state = GameState()
-		state.push("R")
-		handle_key(state, KeyboardInput(), pygame.K_p, 0)
-		assert state.busy and not hasattr(state, "pattern_name")
-
-	def test_reset_drops_history_and_rejects_impossible_cubes(self):
-		state = GameState()
-		state.push("R U")
-		state.update(10)
-		state.reset(pattern_state("superflip"))
-		assert state.history == [] and not state.busy
-		with pytest.raises(InvalidCubeError):
-			state.reset(np.zeros((6, 3, 3), dtype=int))
-
-	def test_start_option(self, tmp_path):
-		assert np.array_equal(parse_args(["--start", "six spots"]).start_state, pattern_state("six spots"))
-		assert np.array_equal(parse_args(["--size", "4"]).start_state, solved(4))
-		assert np.array_equal(parse_args([]).start_state, CHECKER_BOARD)
-		with pytest.raises(SystemExit):
-			parse_args(["--start", "superflip", "--size", "4"])
-		with pytest.raises(SystemExit):
-			parse_args(["--start", "OOOOOOOOO RRRRRRRRR WWWWWWWWW YYYYYYYYY GGGGGGGGG BBBBBBBBB"])

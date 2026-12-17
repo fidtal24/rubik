@@ -1,22 +1,31 @@
 # rubik
 
 A Rubik's cube model for any size (2x2x2 and up), a beginner-method solver for 3x3x3, and a
-3D game (pygame + OpenGL).
+3D game that runs in the browser.
 
 ## Setup
 
+Python 3.14 or newer (the browser runs 3.14; development uses 3.15). With [uv](https://docs.astral.sh/uv/):
+
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/pip install -e . --no-deps
+uv venv --python 3.15 .venv
+uv pip install --python .venv -r requirements-dev.txt -e . --no-deps
 ```
+
+or with plain `python3.15 -m venv .venv` and `.venv/bin/pip install` of the same two.
 
 ## Play
 
 ```bash
-.venv/bin/rubik-game          # or: .venv/bin/python -m rubik.game
-.venv/bin/rubik-game --size 5 # any size from 2
+.venv/bin/python scripts/build_web.py --serve --open   # http://localhost:8000
 ```
+
+The game is the Python package itself, running in the browser with
+[Pyodide](https://pyodide.org) (Python 3.14) and drawn with [three.js](https://threejs.org):
+rounded cubies, lighting, smooth turns. `build_web.py` bundles `src/rubik` into `web/rubik.zip`;
+the page loads Python, numpy and three.js from the jsDelivr CDN, so it needs an internet
+connection. Pick the size and the starting pattern in the panel, or paint your own cube; patterns
+you save are kept in the browser. Drag to look around.
 
 | Key | Action |
 |---|---|
@@ -24,30 +33,12 @@ python3 -m venv .venv
 | + `Shift` | counter-clockwise |
 | `2`…`9`, then a face key | turn only that inner layer (`2` `R` = `2R`) |
 | + `Alt` | wide: the outer 2 layers (`3` `Alt`+`R` = `3Rw`) |
-| + `Ctrl` | turn the whole cube that way |
 | `←` `→` `↑` `↓` | turn the whole cube the way the arrow points |
 | `Shift` + `←` `→` | roll the cube around the front face |
 | `Z` / `Backspace` | undo |
 | `M` | scramble |
 | `S` | solve (animated; 3x3 only for now) |
-| `P` | next pattern |
 | `+` / `-` | faster / slower |
-| `Esc` | quit |
-
-## Play in the browser
-
-The web version runs the same Python package in the browser (with [Pyodide](https://pyodide.org))
-and draws it with [three.js](https://threejs.org): rounded cubies, lighting, smooth turns. It
-also has a pattern picker and a sticker editor for making your own starting cube.
-
-```bash
-.venv/bin/python scripts/build_web.py --serve   # then open http://localhost:8000
-```
-
-`build_web.py` bundles `src/rubik` (without the pygame parts) into `web/rubik.zip`; the page
-loads Python and numpy from the jsDelivr CDN on first visit. Drag to look around; the keys are
-the same as in the desktop game (whole-cube turns are on the arrow keys only, since the browser
-keeps Ctrl shortcuts for itself). Patterns you save in the editor are kept in the browser.
 
 ## Solve from the command line
 
@@ -66,8 +57,9 @@ Named patterns: `solved`, `checkerboard` (odd sizes), `superflip`, `six spots`, 
 OOOOOOOOO RRRRRRRRR WWWWWWWWW YYYYYYYYY BBBBBBBBB GGGGGGGGG
 ```
 
-`rubik-game --start superflip`, `--start my_cube.json` or `--start "<text>"` (also for
-`rubik-solve`). A `.json` pattern file is `{"name": "...", "cube": "<text>"}`.
+`rubik-solve --start superflip`, `--start my_cube.json` or `--start "<text>"`; the web page
+reads and writes the same text under "Cube as text". A `.json` pattern file is
+`{"name": "...", "cube": "<text>"}`.
 
 ## Notation
 
@@ -89,18 +81,15 @@ src/rubik/
     notation.py   Face, Color, Move (parse / format / inverse)
     geometry.py   sticker positions in 3D; move permutations for any size
     cube.py       Cube: a (6, N, N) array of colors
-    patterns.py   SOLVED, CHECKER_BOARD (read-only)
+    patterns.py   named patterns, the text format, pattern files
     validation.py validate_state, InvalidCubeError, UnsolvableCubeError
   solvers/      solving methods; depend only on core
     base.py       the Solver interface: solve(start, dest) -> list[Move], and sizes
     beginner.py   the layer-by-layer method (3x3)
     buffer.py     move simplification
-  game/         the 3D game
-    state.py      GameState: cube, move queue, animation progress, undo (no OpenGL)
-    geometry.py   cubie positions and sticker mapping (no OpenGL)
-    input.py      keys to actions
-    render_gl.py  drawing
-    app.py        window and event loop
+  game/         game logic, no drawing
+    state.py      GameState: cube, move queue, animation progress, undo
+    geometry.py   cubie positions and sticker mapping
   web/          bridge.py: the game as a JSON API for the browser
   cli/          terminal printing and the rubik-solve command
 tests/

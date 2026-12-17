@@ -7,12 +7,11 @@ row by row, separated by spaces. A solved 3x3:
 
 Pattern states are read-only: Cube copies them before changing anything.
 """
-from __future__ import annotations
 
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import numpy as np
 
@@ -69,7 +68,7 @@ class Pattern:
 	description: str
 	sizes: Callable[[int], bool]  # which cube sizes it exists for
 	moves: Callable[[int], str] = None  # moves from solved that make it, for size n
-	state: Optional[np.ndarray] = None  # or a fixed state (one size)
+	state: np.ndarray | None = None  # or a fixed state (one size)
 
 	def build(self, n: int) -> np.ndarray:
 		if not self.sizes(n):
